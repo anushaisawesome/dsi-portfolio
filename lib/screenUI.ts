@@ -6,6 +6,7 @@ import { frame, loadSprites, sprites } from "./sprites";
 import { LAUNCH_DOTS_SIZE, LAUNCH_DOTS_XY } from "./launchDots";
 import { CameraApp } from "./cameraApp";
 import { PictoChatApp } from "./pictochatApp";
+import { SoundApp } from "./soundApp";
 import { FlipnoteApp } from "./flipnoteApp";
 import {
   hasDsiFont,
@@ -87,17 +88,17 @@ const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
 const CARTS: Record<CartId, { title: string; text: string; by?: string }> = {
   r4: {
     title: "Everything I've Ever Made",
-    by: "R4",
+    by: "Projects",
     text: "Everything I've made. Hackathons, apps, builds: Unseen Steps, Wise LifeSwitch, LinerNotes, the fairy wand...",
   },
   anulog: {
     title: "anulog",
-    by: "anusha",
+    by: "Visuals + the suit",
     text: "Music + movement. The suit, my visualisers, the rhythm engine.",
   },
   brain: {
     title: "Brain Training",
-    by: "anusha",
+    by: "Research",
     text: "Read letters through simulated phosphenes, then read the paper.",
   },
   secret: {
@@ -107,36 +108,44 @@ const CARTS: Record<CartId, { title: string; text: string; by?: string }> = {
   },
 };
 
+// "by" is shown under the title on the menu: what the app is, in portfolio terms (the site nav uses the same words)
+// ordered by what a visitor should see first: my work, then the fun stuff, then settings
 const APPS: { id: string; title: string; text: string; by?: string }[] = [
   { id: "cart", title: "", text: "" },
   {
-    id: "camera",
-    title: "Camera",
-    by: "anusha",
-    text: "Photobooth + album: my photos, gigs, KCL Robotics media.",
-  },
-  {
-    id: "pictochat",
-    title: "PictoChat",
-    by: "anusha",
-    text: "Guestbook. Leave a doodle, a photo or a note.",
-  },
-  {
-    id: "flipnote",
-    title: "Flipnote",
-    by: "anusha",
-    text: "Build logs, played as flipbooks.",
+    id: "sound",
+    title: "Sound",
+    by: "Visuals + music",
+    text: "My EMG visuals with their songs, what I'm listening to, and a live visualiser for any song you search.",
   },
   {
     id: "browser",
     title: "Notes",
-    by: "anusha",
+    by: "Writing",
     text: "My writing. Opens like the DSi Browser; full posts live on Substack.",
+  },
+  {
+    id: "pictochat",
+    title: "PictoChat",
+    by: "Guestbook",
+    text: "Guestbook. Leave a doodle, a photo or a GIF.",
+  },
+  {
+    id: "camera",
+    title: "Camera",
+    by: "Photos",
+    text: "Photobooth + album: my photos, gigs, KCL Robotics media.",
+  },
+  {
+    id: "flipnote",
+    title: "Flipnote",
+    by: "Build logs",
+    text: "Build logs, played as flipbooks.",
   },
   {
     id: "settings",
     title: "System Settings",
-    by: "anusha",
+    by: "About + CV + contact",
     text: "About, CV, contact. Credits: menu theme + font from TWiLight Menu++ (GPL-3), sounds via The Sounds Resource.",
   },
 ];
@@ -302,6 +311,7 @@ export class ScreenUI {
   private camera: CameraApp | null = null;
   private picto: PictoChatApp | null = null;
   private flip: FlipnoteApp | null = null;
+  private soundApp: SoundApp | null = null;
   // true while an app wants stylus drags (so the DS doesn't tilt)
   get wantsDrag() {
     if (this.mode !== "app") return false;
@@ -342,6 +352,7 @@ export class ScreenUI {
     if (this.mode === "app" && mode !== "app") {
       this.camera?.close();
       this.picto?.close();
+      this.soundApp?.close();
     }
     this.mode = mode;
     this.t = 0;
@@ -353,6 +364,14 @@ export class ScreenUI {
       this.picto ??= new PictoChatApp((n) => this.onSound(n));
       this.picto.open();
     }
+    if (mode === "app" && APPS[this.openApp].id === "sound") {
+      this.soundApp ??= new SoundApp(
+        (n) => this.onSound(n),
+        (m) => this.onMusic(m),
+        { text: (ctx, str, x, y, c, a, size) => this.text(ctx, str, x, y, c, a, size), width: (str, size) => textWidth(str, size) },
+      );
+      this.soundApp.open();
+    }
     if (mode === "app" && APPS[this.openApp].id === "flipnote") {
       this.flip ??= new FlipnoteApp((n) => this.onSound(n));
       this.flip.open();
@@ -362,7 +381,7 @@ export class ScreenUI {
     else if (mode === "app") {
       const id = APPS[this.openApp].id;
       this.onMusic(
-        id === "camera" ? "camera-take" : id === "settings" ? "settings" : id === "flipnote" ? "flipnote-intro" : null,
+        id === "camera" ? "camera-take" : id === "settings" ? "settings" : id === "flipnote" ? "flipnote-intro" : id === "sound" ? "sound-startup" : null,
       );
     } else this.onMusic(null);
   }
@@ -405,6 +424,10 @@ export class ScreenUI {
       if (APPS[this.openApp].id === "settings") return this.tapSettings(x, y);
       if (APPS[this.openApp].id === "flipnote" && this.flip) {
         if (this.flip.tap(x, y) === "exit") this.key("b");
+        return;
+      }
+      if (APPS[this.openApp].id === "sound" && this.soundApp) {
+        if (this.soundApp.tap(x, y) === "exit") this.key("b");
         return;
       }
       if (APPS[this.openApp].id === "pictochat" && this.picto) {
@@ -479,11 +502,35 @@ export class ScreenUI {
     if (this.mode !== "app") return;
     const id = APPS[this.openApp].id;
     if (id === "camera" && this.camera && (b === "a" || b === "l" || b === "r")) return void this.camera.shoot();
+    if (id === "sound" && this.soundApp?.button(b)) return;
     if (id === "browser" && (b === "up" || b === "down" || b === "left" || b === "right")) return this.browserMove(b);
     if (id === "browser" && b === "a") return this.browserA();
     if (id === "settings" && (b === "up" || b === "down")) return this.settingsMove(b === "up" ? -1 : 1);
     if (id === "settings" && b === "a") return this.settingsA();
     if (b === "b" || b === "start") return this.key("b");
+  }
+
+  // the site nav: jump straight to an app from anywhere
+  openById(id: string) {
+    const i = APPS.findIndex((a) => a.id === id);
+    if (i < 0 || this.mode === "off" || this.mode === "boot") return false;
+    if (this.mode === "app" && this.openApp === i) return true;
+    if (this.mode === "app") this.go("menu");
+    this.sel = i;
+    this.scroll = i;
+    this.openApp = i;
+    this.browserView = "home";
+    this.settingsPage = null;
+    this.onSound("select");
+    this.go("launch");
+    return true;
+  }
+
+  // which app the visitor is on (open, or selected on the menu), for the site nav
+  get currentId() {
+    if (this.mode === "app" || this.mode === "launch") return APPS[this.openApp].id;
+    if (this.mode === "menu") return APPS[this.sel].id;
+    return null;
   }
 
   powerOff() {
@@ -492,6 +539,7 @@ export class ScreenUI {
       return;
     }
     this.camera?.close();
+    this.soundApp?.close();
     this.onMusic(null);
     this.mode = "off";
     this.t = 0;
@@ -822,6 +870,12 @@ export class ScreenUI {
       return void ctx.drawImage(sprites.iconPictochatAnim, fr * 32, 0, 32, 32, cx - 16, 97, 32, 32);
     }
     if (id === "pictochat" && sprites.iconPictochat) return void ctx.drawImage(sprites.iconPictochat, cx - 16, 97);
+    if (id === "sound" && sprites.iconSound) {
+      // the real Sound icon (the parakeet), animated like on the menu
+      const fr = Math.floor(performance.now() / 160) % 8;
+      ctx.drawImage(sprites.iconSound, 1 + fr * 33, 1, 32, 32, cx - 16, 97, 32, 32);
+      return;
+    }
     if (id === "browser" && sprites.iconBrowser) {
       // the real Web icon, animated like on the menu
       const fr = Math.floor(performance.now() / 160) % 8;
@@ -1131,6 +1185,9 @@ export class ScreenUI {
     } else if (id === "pictochat" && this.picto) {
       this.picto.drawTop(top);
       this.picto.drawBottom(bot);
+    } else if (id === "sound" && this.soundApp) {
+      this.soundApp.drawTop(top);
+      this.soundApp.drawBottom(bot);
     } else this.drawPlaceholderApp(top, bot);
     if (this.t < 0.3) {
       top.fillStyle = bot.fillStyle = `rgba(255,255,255,${1 - this.t / 0.3})`;

@@ -57,3 +57,4 @@ next-env.d.ts
 !/public/*/README.md
 !/public/fonts/dsi/README.md
 /reference
+public/anulog/*

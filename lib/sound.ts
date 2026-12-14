@@ -190,7 +190,7 @@ export function playMusic(name: string | null) {
   const [first, then] = name.split(">");
   const el = new Audio(`/music/${first}.mp3`);
   // jingles (*-intro, *-title) play once; app music loops
-  el.loop = !then && !/-(intro|title)$/.test(first);
+  el.loop = !then && !/-(intro|title|startup)$/.test(first);
   el.volume = 0.45;
   if (then)
     el.onended = () => {

@@ -6,7 +6,6 @@
 
 import { useEffect, useMemo, useRef } from "react";
 import { useFrame, type ThreeEvent } from "@react-three/fiber";
-import { RoundedBox } from "@react-three/drei";
 import * as THREE from "three";
 import { makeLCDMaterial, makeScreenTexture } from "@/lib/lcdMaterial";
 import { ScreenUI, W, H, type CartId } from "@/lib/screenUI";
@@ -40,8 +39,50 @@ const photoTex = (src: string) => {
 };
 let r4Tex: { front: THREE.Texture; back: THREE.Texture } | null = null;
 
+// the card outline seen from the front: rounded top corners, the latch notch on the left edge
+// and the chamfered corner at the bottom left (traced from my R4)
+const CW = 3.3;
+const CH = 3.5;
+const CD = 0.38;
+let cardGeo: { body: THREE.ExtrudeGeometry; face: THREE.ShapeGeometry; back: THREE.ShapeGeometry } | null = null;
+function cardGeometry() {
+  if (cardGeo) return cardGeo;
+  const x0 = -CW / 2, x1 = CW / 2, y0 = -CH / 2, y1 = CH / 2, r = 0.12, n = 0.07;
+  const s = new THREE.Shape();
+  s.moveTo(x0 + 0.22, y0);
+  s.lineTo(x1 - r, y0);
+  s.quadraticCurveTo(x1, y0, x1, y0 + r);
+  s.lineTo(x1, y1 - r);
+  s.quadraticCurveTo(x1, y1, x1 - r, y1);
+  s.lineTo(x0 + r, y1);
+  s.quadraticCurveTo(x0, y1, x0, y1 - r);
+  s.lineTo(x0, y1 - 0.5);
+  s.lineTo(x0 + n, y1 - 0.53);
+  s.lineTo(x0 + n, y1 - 0.68);
+  s.lineTo(x0, y1 - 0.71);
+  s.lineTo(x0, y0 + 0.22);
+  s.lineTo(x0 + 0.22, y0);
+  const body = new THREE.ExtrudeGeometry(s, { depth: CD - 0.04, bevelEnabled: true, bevelThickness: 0.02, bevelSize: 0.02, bevelSegments: 2, curveSegments: 6 });
+  body.translate(0, 0, -(CD - 0.04) / 2);
+  const uv = (g: THREE.ShapeGeometry, flip: boolean) => {
+    const pos = g.attributes.position;
+    const a = new Float32Array(pos.count * 2);
+    for (let i = 0; i < pos.count; i++) {
+      const u = (pos.getX(i) - x0) / CW;
+      a[i * 2] = flip ? 1 - u : u;
+      a[i * 2 + 1] = (pos.getY(i) - y0) / CH;
+    }
+    g.setAttribute("uv", new THREE.BufferAttribute(a, 2));
+    return g;
+  };
+  cardGeo = { body, face: uv(new THREE.ShapeGeometry(s, 6), false), back: uv(new THREE.ShapeGeometry(s, 6), true) };
+  return cardGeo;
+}
+
 function CartBody({ id, label }: { id: CartId; label: THREE.Texture }) {
   const shell = CART_SHELL[id];
+  const g = cardGeometry();
+  const Z = CD / 2 + 0.003;
   if (id === "r4") {
     r4Tex ??= {
       front: photoTex("/carts/r4-front.jpg"),
@@ -49,62 +90,48 @@ function CartBody({ id, label }: { id: CartId; label: THREE.Texture }) {
     };
     return (
       <group>
-        <RoundedBox args={[3.5, 3.3, 0.38]} radius={0.05} smoothness={3}>
-          <meshPhysicalMaterial color="#e4e1dc" roughness={0.6} />
-        </RoundedBox>
-        <mesh position={[0, 0, 0.192]}>
-          <planeGeometry args={[3.5, 3.5 * (548 / 512)]} />
-          <meshStandardMaterial
-            map={r4Tex.front}
-            roughness={0.45}
-            metalness={0.15}
-          />
+        <mesh geometry={g.body}>
+          <meshPhysicalMaterial color="#dcdad5" roughness={0.6} />
         </mesh>
-        <mesh position={[0, 0, -0.192]} rotation={[0, Math.PI, 0]}>
-          <planeGeometry args={[3.5, 3.5 * (524 / 512)]} />
-          <meshStandardMaterial map={r4Tex.back} roughness={0.6} />
+        <mesh geometry={g.face} position={[0, 0, Z]}>
+          <meshStandardMaterial map={r4Tex.front} roughness={0.42} metalness={0.12} />
+        </mesh>
+        <mesh geometry={g.back} position={[0, 0, -Z]}>
+          <meshStandardMaterial map={r4Tex.back} roughness={0.6} side={THREE.BackSide} />
         </mesh>
       </group>
     );
   }
   return (
     <group>
-      <RoundedBox args={[3.5, 3.3, 0.38]} radius={0.05} smoothness={3}>
+      <mesh geometry={g.body}>
         <meshPhysicalMaterial color={shell} roughness={0.5} clearcoat={0.25} />
-      </RoundedBox>
+      </mesh>
       {/* label sits in a shallow recess */}
-      <mesh position={[0, -0.28, 0.186]}>
-        <planeGeometry args={[3.08, 2.42]} />
+      <mesh position={[-0.08, -0.22, Z - 0.004]}>
+        <planeGeometry args={[2.78, 2.62]} />
         <meshStandardMaterial color="#000" transparent opacity={0.18} />
       </mesh>
-      <mesh position={[0, -0.28, 0.19]}>
-        <planeGeometry args={[2.96, 2.3]} />
+      <mesh position={[-0.08, -0.22, Z]}>
+        <planeGeometry args={[2.66, 2.5]} />
         <meshStandardMaterial map={label} roughness={0.55} />
       </mesh>
       {/* grip ridges */}
-      {[1.18, 1.3, 1.42].map((y) => (
-        <mesh key={y} position={[0, y, 0.192]}>
-          <boxGeometry args={[2.7, 0.045, 0.02]} />
+      {[1.3, 1.42, 1.54].map((y) => (
+        <mesh key={y} position={[0, y, Z]}>
+          <boxGeometry args={[2.5, 0.045, 0.02]} />
           <meshStandardMaterial color={shell} roughness={0.7} />
         </mesh>
       ))}
       {/* back: contacts at the bottom edge */}
-      <mesh position={[0, -1.42, -0.192]} rotation={[0, Math.PI, 0]}>
-        <planeGeometry args={[3.0, 0.36]} />
-        <meshStandardMaterial color="#0d0d10" roughness={0.8} />
+      <mesh position={[0, -1.5, -Z]} rotation={[0, Math.PI, 0]}>
+        <planeGeometry args={[2.8, 0.42]} />
+        <meshStandardMaterial color="#5a2a14" roughness={0.8} />
       </mesh>
       {Array.from({ length: 17 }, (_, i) => (
-        <mesh
-          key={i}
-          position={[-1.36 + i * 0.17, -1.44, -0.194]}
-          rotation={[0, Math.PI, 0]}
-        >
-          <planeGeometry args={[0.1, 0.26]} />
-          <meshStandardMaterial
-            color="#c9a24a"
-            metalness={0.9}
-            roughness={0.3}
-          />
+        <mesh key={i} position={[-1.28 + i * 0.16, -1.52, -Z - 0.002]} rotation={[0, Math.PI, 0]}>
+          <planeGeometry args={[0.09, 0.3]} />
+          <meshStandardMaterial color="#d4a83c" metalness={0.9} roughness={0.3} />
         </mesh>
       ))}
     </group>

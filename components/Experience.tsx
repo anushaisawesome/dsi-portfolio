@@ -10,6 +10,18 @@ import DSi, { type Director } from "./DSi";
 import type { ButtonName } from "./DSiBody";
 import { preloadAudio, unlockAudio } from "@/lib/sound";
 
+// the site's plain-words nav: each tab opens the DS app that holds it
+const NAV: { id: string; label: string }[] = [
+  { id: "cart", label: "Projects" },
+  { id: "sound", label: "Visuals" },
+  { id: "browser", label: "Writing" },
+  { id: "camera", label: "Photos" },
+  { id: "pictochat", label: "Guestbook" },
+  { id: "settings", label: "About" },
+];
+
+const BACKDROP = "/anulog/ssky.mp4";
+
 const KONAMI = ["ArrowUp", "ArrowUp", "ArrowDown", "ArrowDown", "ArrowLeft", "ArrowRight", "ArrowLeft", "ArrowRight", "b", "a"];
 
 // scroll / pinch to get close enough to see the subpixels and the rainbow
@@ -36,9 +48,39 @@ export default function Experience() {
   const [powered, setPowered] = useState(false);
   // while drawing on a photo, dragging draws instead of tilting the DS
   const [drawMode, setDrawMode] = useState(false);
+  const [current, setCurrent] = useState<string | null>(null);
   useEffect(() => {
-    const id = setInterval(() => setDrawMode(!!director.current?.ui.wantsDrag), 200);
+    const id = setInterval(() => {
+      setDrawMode(!!director.current?.ui.wantsDrag);
+      setCurrent(director.current?.ui.currentId ?? null);
+    }, 200);
     return () => clearInterval(id);
+  }, []);
+
+  // my visuals play behind the DS; the Sound app swaps in whatever it's playing
+  const backdrop = useRef<HTMLVideoElement>(null);
+  useEffect(() => {
+    const on = (e: Event) => {
+      const v = backdrop.current;
+      const { src, time, paused } = (e as CustomEvent<{ src: string | null; time: number; paused?: boolean }>).detail;
+      if (!v) return;
+      const next = src ?? BACKDROP;
+      // footage of me (not a visual) is dimmed so the DS stays the focus
+      v.classList.toggle("footage", next.includes("-arm"));
+      if (!v.src.endsWith(next)) {
+        v.src = next;
+        v.currentTime = time;
+        void v.play().catch(() => {});
+        return;
+      }
+      if (!src) return;
+      // stay in step with what's on the top screen
+      if (Math.abs(v.currentTime - time) > 0.25) v.currentTime = time;
+      if (paused && !v.paused) v.pause();
+      if (!paused && v.paused) void v.play().catch(() => {});
+    };
+    window.addEventListener("dsi-backdrop", on);
+    return () => window.removeEventListener("dsi-backdrop", on);
   }, []);
   const konami = useRef<string[]>([]);
 
@@ -51,6 +93,18 @@ export default function Experience() {
     unlockAudio();
     setPowered(true);
     director.current?.intro();
+  };
+
+  const navTo = (id: string) => {
+    const d = director.current;
+    if (!d) return;
+    // from the nav, skip the intro and go straight there
+    if (!powered || d.ui.mode === "off" || d.ui.mode === "boot") {
+      unlockAudio();
+      setPowered(true);
+      d.skip();
+    }
+    d.ui.openById(id);
   };
 
   // one place that turns a DS button (clicked on the model or pressed on the keyboard) into an action
@@ -109,6 +163,8 @@ export default function Experience() {
       Shift: "select",
     };
     const onKey = (e: KeyboardEvent) => {
+      // typing in a text box (the Sound app's search) isn't DS input
+      if ((e.target as HTMLElement)?.tagName === "INPUT") return;
       const d = director.current;
       if (!d) return;
       if (!d.busy() && e.key !== "Escape" && d.ui.typeKey(e)) {
@@ -128,6 +184,17 @@ export default function Experience() {
 
   return (
     <>
+      <video ref={backdrop} className="backdrop" src={BACKDROP} autoPlay muted loop playsInline />
+      <header className="site-nav">
+        <span className="me">anusha upadhyay</span>
+        <nav>
+          {NAV.map((n) => (
+            <button key={n.id} className={current === n.id ? "on" : ""} onClick={() => navTo(n.id)}>
+              {n.label}
+            </button>
+          ))}
+        </nav>
+      </header>
       <div
         className="stage"
         onPointerDown={() => {
@@ -140,13 +207,17 @@ export default function Experience() {
           dpr={[1, 2]}
           camera={{ position: [0, -3.5, 58], fov: 32, near: 1, far: 300 }}
           gl={{ antialias: true, alpha: true }}
-          style={{ background: "radial-gradient(ellipse at 50% 40%, #2a1520 0%, #0c0a0f 70%)" }}
+          onCreated={({ gl }) => (gl.toneMappingExposure = 1.25)}
         >
           <WheelZoom />
-          <ambientLight intensity={0.25} />
-          <directionalLight position={[6, 12, 14]} intensity={1.2} />
+          <ambientLight intensity={0.55} />
+          <hemisphereLight args={["#e8e4ff", "#3a1830", 0.6]} />
+          <directionalLight position={[6, 12, 14]} intensity={2.1} />
+          <directionalLight position={[-10, 4, 10]} intensity={0.7} color="#ffe6f0" />
+          {/* violet rim from behind so the DS separates from the night sky */}
+          <directionalLight position={[0, 6, -14]} intensity={1.6} color="#b9a4ff" />
           <Environment resolution={256}>
-            <Lightformer form="rect" intensity={4} position={[9, 16, 10]} scale={[12, 2, 1]} target={[0, 0, 0]} />
+            <Lightformer form="rect" intensity={5} position={[9, 16, 10]} scale={[12, 2, 1]} target={[0, 0, 0]} />
             <Lightformer form="rect" intensity={2.2} position={[-14, 2, 8]} rotation-y={Math.PI / 3} scale={[10, 2.5, 1]} />
             <Lightformer form="rect" intensity={1.4} position={[14, -3, 8]} rotation-y={-Math.PI / 3} scale={[6, 8, 1]} />
             <Lightformer form="ring" intensity={2.5} position={[5, 12, -10]} scale={5} />
@@ -172,12 +243,15 @@ export default function Experience() {
 
       {!powered && (
         <div className="overlay">
-          <button className="power" onClick={powerOn}>
-            press power
-          </button>
+          <div className="intro">
+            <button className="power" onClick={powerOn}>
+              press power
+            </button>
+            <p>or pick a tab up top</p>
+          </div>
         </div>
       )}
-      <div className="hint">drag to tilt · scroll to zoom · click the screen or the DS&apos;s buttons (or arrows, enter, esc, q/e for L/R) · tap a cart to swap it in</div>
+      <div className="hint">tap the bottom screen to use it · drag to turn the DS · tap a cart to swap it in</div>
     </>
   );
 }
