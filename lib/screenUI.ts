@@ -690,9 +690,17 @@ export class ScreenUI {
     }
     if (id === "camera" && sprites.iconCamera) return void ctx.drawImage(sprites.iconCamera, cx - 16, 97);
     if (id === "pictochat" && sprites.iconPictochatAnim && i === this.sel && !this.moving) {
-      // blushes, then the antenna pops up (rebuilt from a video of my DSi)
-      const t = (performance.now() / 1000) % 2.5;
-      const fr = t < 0.4 ? 0 : t < 1.4 ? 1 : t < 1.7 ? 0 : 2;
+      // timing read off a video of my DSi at 10 fps: 0 plain, 1 blush, 2 antenna, 3 two faces side by side, 4 stacked like a DS
+      const SEQ: [number, number][] = [[0, 0.5], [3, 0.3], [0, 0.4], [2, 0.8], [0, 0.9], [4, 0.3], [0, 0.5], [2, 0.9], [0, 0.6], [1, 1.4], [0, 0.4]];
+      let t = (performance.now() / 1000) % SEQ.reduce((a, [, d]) => a + d, 0);
+      let fr = 0;
+      for (const [f, d] of SEQ) {
+        if (t < d) {
+          fr = f;
+          break;
+        }
+        t -= d;
+      }
       return void ctx.drawImage(sprites.iconPictochatAnim, fr * 32, 0, 32, 32, cx - 16, 97, 32, 32);
     }
     if (id === "pictochat" && sprites.iconPictochat) return void ctx.drawImage(sprites.iconPictochat, cx - 16, 97);
