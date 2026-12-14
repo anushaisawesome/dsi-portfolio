@@ -12,7 +12,7 @@ import { makeLCDMaterial, makeScreenTexture } from "@/lib/lcdMaterial";
 import { ScreenUI, W, H, type CartId } from "@/lib/screenUI";
 import { drawIcon } from "@/lib/icons";
 import { play, playMusic } from "@/lib/sound";
-import DSiBody, { GAP, SLOT_Z } from "./DSiBody";
+import DSiBody, { GAP, SLOT_Z, type ButtonName } from "./DSiBody";
 
 const CART_IDS: CartId[] = ["r4", "anulog", "brain", "secret"];
 const CART_LABEL: Record<CartId, { name: string; bg: string; fg: string }> = {
@@ -155,7 +155,7 @@ function labelTexture(id: CartId) {
   return tex;
 }
 
-export default function DSi({ onReady }: { onReady: (d: Director) => void }) {
+export default function DSi({ onReady, onButton }: { onReady: (d: Director) => void; onButton: (b: ButtonName, phase: "down" | "up") => void }) {
   const spin = useRef<THREE.Group>(null);
   const cartRefs = useRef<Record<string, THREE.Group | null>>({});
   const bottomScreen = useRef<THREE.Mesh>(null);
@@ -410,6 +410,7 @@ export default function DSi({ onReady }: { onReady: (d: Director) => void }) {
           bottomScreen={bottomScreen}
           onScreen={onScreen}
           onStroke={onStroke}
+          onButton={onButton}
         />
       </group>
 

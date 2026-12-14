@@ -142,6 +142,25 @@ const APPS: { id: string; title: string; text: string; by?: string }[] = [
 ];
 
 // mock-up posts (placeholders until the real ones go up)
+type BView = "home" | "list" | "post" | "info";
+
+const SETTINGS: { title: string; lines: string[]; link?: string }[] = [
+  {
+    title: "About me",
+    lines: ["Anusha Upadhyay", "AI student at King's College London.", "I build tech for music, movement", "and the people who use it:", "an EMG suit, a bionic eye encoder,", "visuals controlled by my muscles."],
+  },
+  { title: "CV", lines: ["My CV opens as a PDF.", "", "Press A or tap Open."], link: "https://www.linkedin.com/in/anushaisawesome" },
+  {
+    title: "Contact",
+    lines: ["email  anushaupadhyay89@gmail.com", "linkedin  /in/anushaisawesome", "github  anushaisawesome", "instagram  @anushaisawesome", "", "Press A or tap Open to email me."],
+    link: "mailto:anushaupadhyay89@gmail.com",
+  },
+  {
+    title: "Credits",
+    lines: ["Menu theme, font, boot and timings:", "TWiLight Menu++ (GPL-3).", "Sounds, icons, frames: The Sounds", "Resource / The Spriters Resource.", "PictoChat UI: ayunpictojava.", "Full list in the GitHub README."],
+  },
+];
+
 const POSTS = [
   {
     title: "Becoming the soul in the machine",
@@ -271,7 +290,14 @@ export class ScreenUI {
   onMusic: (track: string | null) => void = () => {};
   private bootSounded = false;
   private dropPattern = DROP_PATTERNS[2];
-  private browserView: "home" | "index" | "post" = "home";
+  private browserView: BView = "home";
+  private listKind: "all" | "favs" | "history" = "all";
+  private bSel = 0; // highlighted button (d-pad + A)
+  private favs = new Set<number>();
+  private history: number[] = [];
+  private infoPage: "help" | "about" = "help";
+  settingsPage: number | null = null;
+  private settingsSel = 0;
   private moving = false;
   private camera: CameraApp | null = null;
   private picto: PictoChatApp | null = null;
@@ -340,6 +366,7 @@ export class ScreenUI {
 
   // x, y in bottom-screen pixels
   tap(x: number, y: number) {
+    if (this.mode === "off") return;
     if (this.mode === "boot") {
       if (this.t > LOGO_END) {
         this.onSound("decide");
@@ -350,6 +377,14 @@ export class ScreenUI {
         // arrow buttons on the scroll bar
         if (x < 32) this.key("left");
         else if (x > 224) this.key("right");
+        else {
+          const target = Math.round(((x - 32) / (224 - 32)) * (APPS.length - 1));
+          if (target !== this.sel) {
+            this.sel = Math.max(0, Math.min(APPS.length - 1, target));
+            this.moving = true;
+            this.onSound("move");
+          }
+        }
         return;
       }
       const centre = 128 + (this.sel - this.scroll) * SPACING;
@@ -364,6 +399,7 @@ export class ScreenUI {
       }
     } else if (this.mode === "app") {
       if (APPS[this.openApp].id === "browser") return this.tapBrowser(x, y);
+      if (APPS[this.openApp].id === "settings") return this.tapSettings(x, y);
       if (APPS[this.openApp].id === "flipnote" && this.flip) {
         if (this.flip.tap(x, y) === "exit") this.key("b");
         return;
@@ -396,6 +432,58 @@ export class ScreenUI {
     return false;
   }
 
+  // the physical buttons, as the DSi menu uses them
+  button(b: "up" | "down" | "left" | "right" | "a" | "b" | "x" | "y" | "l" | "r" | "start" | "select" | "power") {
+    if (this.mode === "off") {
+      if (b === "power") this.powerOn();
+      return;
+    }
+    if (b === "power") {
+      // a short press goes back to the DSi Menu (a soft reset), like the real one
+      if (this.mode === "app" || this.mode === "launch") {
+        this.camera?.close();
+        this.onSound("back");
+        this.go("exit");
+      }
+      return;
+    }
+    if (this.mode === "boot") {
+      if (b !== "select") this.key("a");
+      return;
+    }
+    if (this.mode === "menu") {
+      if (b === "left" || b === "right" || b === "a" || b === "b") return this.key(b);
+      if (b === "start") return this.key("a");
+      if (b === "l" || b === "r") {
+        // L / R on the menu open the camera (the "L Camera  Camera R" tabs)
+        const cam = APPS.findIndex((a) => a.id === "camera");
+        this.sel = cam;
+        this.scroll = cam;
+        return this.key("a");
+      }
+      return this.onSound("scrollEnd");
+    }
+    if (this.mode !== "app") return;
+    const id = APPS[this.openApp].id;
+    if (id === "camera" && this.camera && (b === "a" || b === "l" || b === "r")) return void this.camera.shoot();
+    if (id === "browser" && (b === "up" || b === "down" || b === "left" || b === "right")) return this.browserMove(b);
+    if (id === "browser" && b === "a") return this.browserA();
+    if (id === "settings" && (b === "up" || b === "down")) return this.settingsMove(b === "up" ? -1 : 1);
+    if (id === "settings" && b === "a") return this.settingsA();
+    if (b === "b" || b === "start") return this.key("b");
+  }
+
+  powerOff() {
+    if (this.mode === "off") {
+      this.powerOn();
+      return;
+    }
+    this.camera?.close();
+    this.onMusic(null);
+    this.mode = "off";
+    this.t = 0;
+  }
+
   key(k: "left" | "right" | "a" | "b") {
     if (this.mode === "boot" && k === "a") return this.tap(0, 0);
     if (this.mode === "menu") {
@@ -410,6 +498,7 @@ export class ScreenUI {
       } else if (k === "a") {
         this.openApp = this.sel;
         this.browserView = "home";
+        this.settingsPage = null;
         this.onSound("select");
         this.go("launch");
       }
@@ -417,6 +506,11 @@ export class ScreenUI {
       this.camera?.shoot();
     } else if (this.mode === "app" && k === "b" && APPS[this.openApp].id === "flipnote" && this.flip?.back()) {
       return;
+    } else if (this.mode === "app" && k === "b" && APPS[this.openApp].id === "browser" && this.browserView !== "home") {
+      this.goBrowser(this.browserView === "post" ? "list" : "home");
+    } else if (this.mode === "app" && k === "b" && APPS[this.openApp].id === "settings" && this.settingsPage !== null) {
+      this.settingsPage = null;
+      this.onSound("back");
     } else if (this.mode === "app" && k === "b") {
       this.onSound("back");
       this.go("menu");
@@ -688,17 +782,17 @@ export class ScreenUI {
       box(ctx, cx - 24, 89, 48, 48, "#ffffff", "#b9bdc6");
     // real menu icons: Flipnote animates through its frames like on the console
     if (id === "flipnote" && sprites.iconFlipnote) {
-      const fr = i === this.sel && !this.moving ? Math.floor(performance.now() / 180) % 7 : 0;
+      const fr = Math.floor(performance.now() / 180) % 7;
       ctx.drawImage(sprites.iconFlipnote, 1 + fr * 33, 1, 32, 32, cx - 16, 97, 32, 32);
       return;
     }
-    if (id === "camera" && sprites.iconCameraAnim && i === this.sel && !this.moving) {
+    if (id === "camera" && sprites.iconCameraAnim) {
       // the lens tiles cycle colour when selected (frames captured from a real DSi menu, 30 fps)
       const fr = Math.floor(performance.now() / 33) % 21;
       return void ctx.drawImage(sprites.iconCameraAnim, fr * 32, 0, 32, 32, cx - 16, 97, 32, 32);
     }
     if (id === "camera" && sprites.iconCamera) return void ctx.drawImage(sprites.iconCamera, cx - 16, 97);
-    if (id === "pictochat" && sprites.iconPictochatAnim && i === this.sel && !this.moving) {
+    if (id === "pictochat" && sprites.iconPictochatAnim) {
       // read off a close-up video of my DSi at 60 fps: the face is a little TV. its picture jumps sideways
       // (box widens, 1.5 faces show) or up (the next face shows below, darker), two positions each, ~7 frames apiece.
       // frames: 0 plain, 1 blush, 2 antenna, 3-4 sideways, 5-6 upward
@@ -717,7 +811,7 @@ export class ScreenUI {
     if (id === "pictochat" && sprites.iconPictochat) return void ctx.drawImage(sprites.iconPictochat, cx - 16, 97);
     if (id === "browser" && sprites.iconBrowser) {
       // the real Web icon, animated like on the menu
-      const fr = i === this.sel && !this.moving ? Math.floor(performance.now() / 160) % 8 : 0;
+      const fr = Math.floor(performance.now() / 160) % 8;
       ctx.drawImage(sprites.iconBrowser, 1 + fr * 33, 1, 32, 32, cx - 16, 97, 32, 32);
       return;
     }
@@ -727,27 +821,145 @@ export class ScreenUI {
   // ---------- Notes: my blog, dressed as the DSi Browser ----------
   // home = the Browser's start menu (from my DSi), index = my notes page, post = one post
 
+  // ---- Notes (the DSi Browser) ----
+  private browserButtons(): { r: [number, number, number, number]; go: () => void }[] {
+    const v = this.browserView;
+    if (v === "home")
+      return [
+        { r: [8, 30, 240, 28], go: () => this.openList("all") },
+        { r: [8, 64, 240, 28], go: () => window.open("https://substack.com", "_blank", "noopener") },
+        { r: [8, 98, 240, 28], go: () => this.openList("favs") },
+        { r: [8, 132, 76, 26], go: () => this.openInfo("help") },
+        { r: [90, 132, 76, 26], go: () => this.openInfo("about") },
+        { r: [172, 132, 76, 26], go: () => this.openList("history") },
+        { r: [4, 171, 120, 19], go: () => this.key("b") },
+        { r: [132, 171, 120, 19], go: () => this.closeApp() },
+      ];
+    if (v === "list")
+      return [
+        ...this.listItems().map((p, i) => ({ r: [8, 26 + i * 36, 240, 30] as [number, number, number, number], go: () => this.openPost(p) })),
+        { r: [4, 171, 120, 19], go: () => this.goBrowser("home") },
+        { r: [132, 171, 120, 19], go: () => this.closeApp() },
+      ];
+    if (v === "post")
+      return [
+        { r: [8, 60, 240, 30], go: () => this.toggleFav() },
+        { r: [8, 98, 240, 30], go: () => window.open(POSTS[this.post].url, "_blank", "noopener") },
+        { r: [4, 171, 120, 19], go: () => this.goBrowser("list") },
+        { r: [132, 171, 120, 19], go: () => this.closeApp() },
+      ];
+    return [
+      { r: [4, 171, 120, 19], go: () => this.goBrowser("home") },
+      { r: [132, 171, 120, 19], go: () => this.closeApp() },
+    ];
+  }
+
+  private listItems() {
+    const ids = this.listKind === "favs" ? [...this.favs] : this.listKind === "history" ? [...this.history].reverse() : POSTS.map((_, i) => i);
+    return ids.slice(0, 4);
+  }
+
+  private openList(k: "all" | "favs" | "history") {
+    this.listKind = k;
+    this.goBrowser("list");
+  }
+
+  private openInfo(p: "help" | "about") {
+    this.infoPage = p;
+    this.goBrowser("info");
+  }
+
+  private openPost(i: number) {
+    this.post = i;
+    this.history = [...this.history.filter((h) => h !== i), i];
+    this.goBrowser("post");
+  }
+
+  private toggleFav() {
+    if (this.favs.has(this.post)) this.favs.delete(this.post);
+    else this.favs.add(this.post);
+    this.onSound("decide");
+  }
+
+  private closeApp() {
+    this.onSound("back");
+    this.go("menu");
+  }
+
   private tapBrowser(x: number, y: number) {
-    if (this.browserView === "home") {
-      if (y > 30 && y < 60) this.goBrowser("index");
-      else if (y > 168 && x < 128) this.key("b"); // DSi Menu
-      else if (y > 168) this.key("b"); // Close
-    } else if (this.browserView === "index") {
-      const row = Math.floor((y - 28) / 36);
-      if (y > 168) this.goBrowser("home");
-      else if (row >= 0 && row < POSTS.length) {
-        this.post = row;
-        this.goBrowser("post");
+    const btn = this.browserButtons().find(({ r }) => x >= r[0] && x < r[0] + r[2] && y >= r[1] && y < r[1] + r[3]);
+    btn?.go();
+  }
+
+  private browserMove(d: "up" | "down" | "left" | "right") {
+    const n = this.browserButtons().length;
+    this.bSel = (this.bSel + (d === "up" || d === "left" ? -1 : 1) + n) % n;
+    this.onSound("move");
+  }
+
+  private browserA() {
+    this.browserButtons()[this.bSel]?.go();
+  }
+
+  private goBrowser(v: BView) {
+    this.browserView = v;
+    this.bSel = 0;
+    this.onSound(v === "home" ? "back" : "decide");
+  }
+
+  // ---- System Settings: about, CV, contact, credits ----
+  private settingsMove(d: number) {
+    if (this.settingsPage !== null) return;
+    this.settingsSel = (this.settingsSel + d + SETTINGS.length) % SETTINGS.length;
+    this.onSound("move");
+  }
+
+  private settingsA() {
+    if (this.settingsPage === null) {
+      this.settingsPage = this.settingsSel;
+      this.onSound("decide");
+    } else if (SETTINGS[this.settingsPage].link) window.open(SETTINGS[this.settingsPage].link, "_blank", "noopener");
+  }
+
+  private tapSettings(x: number, y: number) {
+    if (y > 166) {
+      if (this.settingsPage !== null) {
+        if (x < 128) {
+          this.settingsPage = null;
+          this.onSound("back");
+        } else this.settingsA();
+      } else this.closeApp();
+      return;
+    }
+    if (this.settingsPage === null) {
+      const i = Math.floor((y - 20) / 36);
+      if (i >= 0 && i < SETTINGS.length) {
+        this.settingsSel = i;
+        this.settingsA();
       }
-    } else {
-      if (y > 168 && x < 128) this.goBrowser("index");
-      else if (y > 168) window.open(POSTS[this.post].url, "_blank", "noopener");
     }
   }
 
-  private goBrowser(v: "home" | "index" | "post") {
-    this.browserView = v;
-    this.onSound(v === "home" ? "back" : "decide");
+  private drawSettings(top: CanvasRenderingContext2D, bot: CanvasRenderingContext2D) {
+    top.fillStyle = bot.fillStyle = "#f1f3f6";
+    top.fillRect(0, 0, W, H);
+    bot.fillRect(0, 0, W, H);
+    top.fillStyle = "#5a5f68";
+    top.fillRect(0, 0, W, 22);
+    this.text(top, "System Settings", 128, 3, "#ffffff", "center");
+    if (this.settingsPage === null) {
+      ["Touch a setting to look at it.", "", "This is where I keep the", "boring-but-useful stuff."].forEach((l, i) => this.text(top, l, 128, 60 + i * 18, "#3b3b42", "center", "small"));
+      SETTINGS.forEach((st, i) => {
+        box(bot, 8, 20 + i * 36, 240, 30, i === this.settingsSel ? "#ffe2ef" : "#ffffff", i === this.settingsSel ? "#f0388c" : "#9fb4c8");
+        this.text(bot, st.title, 128, 27 + i * 36, "#2b2b33", "center");
+      });
+      this.browserTabs(bot, "Back", "");
+      return;
+    }
+    const st = SETTINGS[this.settingsPage];
+    this.text(top, st.title, 128, 30, "#2b2b33", "center");
+    st.lines.forEach((l, i) => this.text(top, l, 128, 56 + i * 16, "#3b3b42", "center", "small"));
+    this.browserTabs(bot, "Back", st.link ? "Open" : "");
   }
 
   private dsiButton(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, label: string, color: string, glyph?: (c: CanvasRenderingContext2D) => void) {
@@ -772,9 +984,9 @@ export class ScreenUI {
     top.fillRect(0, 0, W, H);
     bot.fillStyle = "#e6e9ee";
     bot.fillRect(0, 0, W, H);
+    const sel = this.browserButtons()[this.bSel]?.r;
 
     if (this.browserView === "home") {
-      // top: the Browser's help panel
       box(top, 10, 10, 236, 172, "#f7f8fa", "#b8c0c9");
       top.fillStyle = "#2f8fdc";
       top.beginPath();
@@ -788,7 +1000,6 @@ export class ScreenUI {
       ["These are my notes: essays,", "build write-ups and things", "I'm thinking about.", "", "Tap Start Page to read."].forEach((l, i) =>
         this.text(top, l, 128, 80 + i * 17, "#2b2b33", "center", "small"),
       );
-      // bottom: start menu buttons
       this.dsiButton(bot, 8, 30, 240, 28, "Start Page", "#2b2b33", (c) => {
         c.fillStyle = "#2f8fdc";
         c.fillRect(16, 40, 10, 9);
@@ -818,45 +1029,58 @@ export class ScreenUI {
       this.dsiButton(bot, 90, 132, 76, 26, "About", "#1f6fa8");
       this.dsiButton(bot, 172, 132, 76, 26, "History", "#1f6fa8");
       this.browserTabs(bot, "DSi Menu", "Close");
-      return;
+    } else {
+      // a small "web page" on the top screen
+      top.fillStyle = "#ffffff";
+      top.fillRect(0, 14, W, H - 14);
+      top.fillStyle = "#3c3f45";
+      top.fillRect(0, 0, W, 14);
+      const path = this.browserView === "post" ? `/post/${this.post + 1}` : this.browserView === "list" ? (this.listKind === "all" ? "" : `/${this.listKind}`) : `/${this.infoPage}`;
+      this.text(top, `notes.anusha.is${path}`, 4, -1, "#e6e6e6", "left", "small");
+
+      if (this.browserView === "list") {
+        const title = { all: "anusha's notes", favs: "Favourites", history: "History" }[this.listKind];
+        top.fillStyle = "#7a1029";
+        top.fillRect(0, 14, W, 30);
+        this.text(top, title, 10, 21, "#ffffff");
+        const items = this.listItems();
+        if (!items.length)
+          this.text(top, this.listKind === "favs" ? "Nothing starred yet. Open a note and favourite it." : "Notes you open show up here.", 10, 56, "#8a8f99", "left", "small");
+        items.forEach((pi, i) => {
+          const p = POSTS[pi];
+          const y = 50 + i * 34;
+          this.text(top, p.title, 10, y, "#1d1d22", "left", "small");
+          this.text(top, `${p.date} · ${p.blurb}`, 10, y + 14, "#8a8f99", "left", "small");
+        });
+        items.forEach((pi, i) => this.dsiButton(bot, 8, 26 + i * 36, 240, 30, POSTS[pi].title, "#2b2b33"));
+        this.text(bot, items.length ? "Pick a note" : "", 128, 4, "#5a5f68", "center", "small");
+        this.browserTabs(bot, "Back", "Close");
+      } else if (this.browserView === "post") {
+        const p = POSTS[this.post];
+        this.text(top, p.title, 10, 20, "#7a1029");
+        this.text(top, p.date, 10, 38, "#8a8f99", "left", "small");
+        wrap(p.body, 236).forEach((l, i) => this.text(top, l, 10, 56 + i * 14, "#1d1d22", "left", "small"));
+        this.text(bot, p.title, 128, 24, "#2b2b33", "center", "small");
+        this.dsiButton(bot, 8, 60, 240, 30, this.favs.has(this.post) ? "★ In Favourites" : "☆ Add to Favourites", "#e06a2a");
+        this.dsiButton(bot, 8, 98, 240, 30, "Read the full post on Substack", "#3a9a3a");
+        this.browserTabs(bot, "All notes", "Close");
+      } else {
+        const help = ["Tap a button, or use the d-pad", "and A. B goes back a page.", "", "Start Page lists all my notes.", "Star a note to find it in", "Favourites. History shows what", "you've opened."];
+        const about = ["My writing lives on Substack.", "This browser shows the start", "of each note; the full post", "opens on Substack.", "", "Mostly building, research and", "the stuff in between."];
+        top.fillStyle = "#7a1029";
+        top.fillRect(0, 14, W, 30);
+        this.text(top, this.infoPage === "help" ? "Help" : "About", 10, 21, "#ffffff");
+        (this.infoPage === "help" ? help : about).forEach((l, i) => this.text(top, l, 10, 52 + i * 16, "#1d1d22", "left", "small"));
+        this.browserTabs(bot, "Back", "Close");
+      }
     }
-
-    // a small "web page" on the top screen
-    top.fillStyle = "#ffffff";
-    top.fillRect(0, 14, W, H - 14);
-    top.fillStyle = "#3c3f45";
-    top.fillRect(0, 0, W, 14);
-    this.text(top, this.browserView === "post" ? "notes.anushaisawesome.com/post" : "notes.anushaisawesome.com", 4, -1, "#e6e6e6", "left", "small");
-
-    if (this.browserView === "index") {
-      top.fillStyle = "#7a1029";
-      top.fillRect(0, 14, W, 30);
-      this.text(top, "anusha's notes", 10, 21, "#ffffff");
-      POSTS.forEach((p, i) => {
-        const y = 50 + i * 34;
-        this.text(top, p.title, 10, y, i === 0 ? "#7a1029" : "#1d1d22", "left", "small");
-        this.text(top, `${p.date} · ${p.blurb}`, 10, y + 14, "#8a8f99", "left", "small");
-      });
-      // bottom: one button per post
-      POSTS.forEach((p, i) => this.dsiButton(bot, 8, 30 + i * 36, 240, 30, p.title, "#2b2b33"));
-      this.text(bot, "Pick a note", 128, 6, "#5a5f68", "center", "small");
-      this.browserTabs(bot, "Back", "Close");
-      return;
+    // d-pad highlight
+    if (sel) {
+      bot.strokeStyle = "#f0388c";
+      bot.lineWidth = 2;
+      bot.strokeRect(sel[0] - 1, sel[1] - 1, sel[2] + 2, sel[3] + 2);
+      bot.lineWidth = 1;
     }
-
-    // post
-    const p = POSTS[this.post];
-    this.text(top, p.title, 10, 20, "#7a1029");
-    this.text(top, p.date, 10, 38, "#8a8f99", "left", "small");
-    wrap(p.body, 236).forEach((l, i) => this.text(top, l, 10, 56 + i * 14, "#1d1d22", "left", "small"));
-    this.text(bot, "Scroll with the stylus", 128, 40, "#5a5f68", "center", "small");
-    box(bot, 48, 64, 160, 70, "#ffffff", "#b8c0c9");
-    bot.fillStyle = "#d7dde4";
-    bot.fillRect(56, 72, 144, 54);
-    bot.fillStyle = "#7a1029";
-    bot.fillRect(56, 72, 144, 18);
-    this.text(bot, "you are here", 128, 108, "#5a5f68", "center", "small");
-    this.browserTabs(bot, "All notes", "Read on Substack");
   }
 
   private appTitle(i: number): { title: string; text: string; by?: string } {
@@ -874,6 +1098,7 @@ export class ScreenUI {
   ) {
     const id = APPS[this.openApp].id;
     if (id === "browser") this.drawBrowser(top, bot);
+    else if (id === "settings") this.drawSettings(top, bot);
     else if (id === "camera" && this.camera) {
       const text = (str: string, x: number, y: number, c: string, a: "left" | "center" | "right" = "left", size: FontSize = "large") =>
         this.text(top, str, x, y, c, a, size);

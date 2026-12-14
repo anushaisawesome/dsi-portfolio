@@ -3,8 +3,8 @@
 // Placeholder DSi XL body built from primitives, laid out from photos of my real one (reference/).
 // The Blender model replaces all of this later; the screens/glass materials come in from DSi.tsx.
 
-import { useMemo, type Ref } from "react";
-import type { ThreeEvent } from "@react-three/fiber";
+import { useMemo, useRef, type ReactNode, type Ref } from "react";
+import { useFrame, type ThreeEvent } from "@react-three/fiber";
 import { RoundedBox } from "@react-three/drei";
 import * as THREE from "three";
 
@@ -43,9 +43,47 @@ type Props = {
   bottomScreen: Ref<THREE.Mesh>;
   onScreen: (e: ThreeEvent<MouseEvent>) => void;
   onStroke: (e: ThreeEvent<PointerEvent>, phase: "down" | "move" | "up") => void;
+  onButton: (name: ButtonName, phase: "down" | "up") => void;
 };
 
-export default function DSiBody({ topMat, botMat, glassTop, glassBot, bottomScreen, onScreen, onStroke }: Props) {
+export type ButtonName = "up" | "down" | "left" | "right" | "a" | "b" | "x" | "y" | "l" | "r" | "start" | "select" | "power";
+
+// a physical button: clicking it presses it in (and reports the press), releasing lets it spring back
+function Btn({ name, onButton, axis = "z", depth = 0.05, children }: { name: ButtonName; onButton: Props["onButton"]; axis?: "y" | "z"; depth?: number; children: ReactNode }) {
+  const g = useRef<THREE.Group>(null);
+  const down = useRef(false);
+  useFrame(() => {
+    if (!g.current) return;
+    const target = down.current ? -depth : 0;
+    g.current.position[axis] += (target - g.current.position[axis]) * 0.5;
+  });
+  const release = () => {
+    if (!down.current) return;
+    down.current = false;
+    onButton(name, "up");
+  };
+  return (
+    <group
+      ref={g}
+      onPointerDown={(e) => {
+        e.stopPropagation();
+        down.current = true;
+        onButton(name, "down");
+      }}
+      onPointerUp={(e) => {
+        e.stopPropagation();
+        release();
+      }}
+      onPointerLeave={release}
+      onPointerOver={() => (document.body.style.cursor = "pointer")}
+      onPointerOut={() => (document.body.style.cursor = "")}
+    >
+      {children}
+    </group>
+  );
+}
+
+export default function DSiBody({ topMat, botMat, glassTop, glassBot, bottomScreen, onScreen, onStroke, onButton }: Props) {
   const m = useMemo(() => {
     const inner = new THREE.MeshPhysicalMaterial({ color: "#5a1624", roughness: 0.62, metalness: 0.08, sheen: 0.3, sheenColor: new THREE.Color("#a3506a") });
     const outer = new THREE.MeshPhysicalMaterial({ color: "#5c0f22", roughness: 0.22, metalness: 0.18, clearcoat: 1, clearcoatRoughness: 0.06 });
@@ -215,7 +253,7 @@ export default function DSiBody({ topMat, botMat, glassTop, glassBot, bottomScre
           <planeGeometry args={[SW + 0.35, SH + 0.35]} />
         </mesh>
 
-        {/* d-pad with its printed lines */}
+        {/* d-pad with its printed lines; each arm is its own hit zone */}
         <group position={[-6.25, 1.1, z + 0.08]}>
           <mesh material={m.button}>
             <boxGeometry args={[2.15, 0.7, 0.16]} />
@@ -226,6 +264,21 @@ export default function DSiBody({ topMat, botMat, glassTop, glassBot, bottomScre
           <mesh position={[0, 0, 0.085]} material={m.dpadLines}>
             <planeGeometry args={[2.15, 2.15]} />
           </mesh>
+          {(
+            [
+              ["up", 0, 0.72],
+              ["down", 0, -0.72],
+              ["left", -0.72, 0],
+              ["right", 0.72, 0],
+            ] as const
+          ).map(([n, x, y]) => (
+            <Btn key={n} name={n} onButton={onButton} depth={0}>
+              <mesh position={[x, y, 0.1]}>
+                <planeGeometry args={[0.72, 0.72]} />
+                <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+              </mesh>
+            </Btn>
+          ))}
         </group>
 
         {/* X A B Y */}
@@ -238,12 +291,14 @@ export default function DSiBody({ topMat, botMat, glassTop, glassBot, bottomScre
           ] as const
         ).map(([ch, x, y]) => (
           <group key={ch} position={[6.3 + x, 1.25 + y, z + 0.07]}>
-            <mesh rotation={[Math.PI / 2, 0, 0]} material={m.button}>
-              <cylinderGeometry args={[0.43, 0.43, 0.14, 32]} />
-            </mesh>
-            <mesh position={[0, 0, 0.075]} material={m.letter(ch)}>
-              <planeGeometry args={[0.62, 0.62]} />
-            </mesh>
+            <Btn name={ch.toLowerCase() as ButtonName} onButton={onButton}>
+              <mesh rotation={[Math.PI / 2, 0, 0]} material={m.button}>
+                <cylinderGeometry args={[0.43, 0.43, 0.14, 32]} />
+              </mesh>
+              <mesh position={[0, 0, 0.075]} material={m.letter(ch)}>
+                <planeGeometry args={[0.62, 0.62]} />
+              </mesh>
+            </Btn>
           </group>
         ))}
 
@@ -255,9 +310,11 @@ export default function DSiBody({ topMat, botMat, glassTop, glassBot, bottomScre
           ] as const
         ).map(([t, y]) => (
           <group key={t}>
-            <mesh position={[5.55, y, z + 0.04]} rotation={[Math.PI / 2, 0, 0]} material={m.button}>
-              <cylinderGeometry args={[0.27, 0.27, 0.08, 24]} />
-            </mesh>
+            <Btn name={t.toLowerCase() as ButtonName} onButton={onButton} depth={0.03}>
+              <mesh position={[5.55, y, z + 0.04]} rotation={[Math.PI / 2, 0, 0]} material={m.button}>
+                <cylinderGeometry args={[0.27, 0.27, 0.08, 24]} />
+              </mesh>
+            </Btn>
             <mesh position={[6.95, y, z + 0.012]} material={m.label(t, 30)}>
               <planeGeometry args={[2.0, 0.375]} />
             </mesh>
@@ -268,12 +325,14 @@ export default function DSiBody({ topMat, botMat, glassTop, glassBot, bottomScre
         <mesh position={[-6.9, -3.05, z + 0.012]} material={m.label("POWER", 30)}>
           <planeGeometry args={[2.0, 0.375]} />
         </mesh>
-        <mesh position={[-5.5, -3.05, z + 0.03]} rotation={[Math.PI / 2, 0, 0]} material={m.button}>
-          <cylinderGeometry args={[0.3, 0.3, 0.06, 24]} />
-        </mesh>
-        <mesh position={[-5.5, -3.05, z + 0.065]} material={m.powerIcon}>
-          <planeGeometry args={[0.42, 0.42]} />
-        </mesh>
+        <Btn name="power" onButton={onButton} depth={0.03}>
+          <mesh position={[-5.5, -3.05, z + 0.03]} rotation={[Math.PI / 2, 0, 0]} material={m.button}>
+            <cylinderGeometry args={[0.3, 0.3, 0.06, 24]} />
+          </mesh>
+          <mesh position={[-5.5, -3.05, z + 0.065]} material={m.powerIcon}>
+            <planeGeometry args={[0.42, 0.42]} />
+          </mesh>
+        </Btn>
 
         {/* top edge (rear, below the hinge): cart slot, DC in, L/R shoulders */}
         <mesh position={[0, BH / 2 + 0.003, SLOT_Z]} rotation={[-Math.PI / 2, 0, 0]} material={m.slot}>
@@ -288,7 +347,9 @@ export default function DSiBody({ topMat, botMat, glassTop, glassBot, bottomScre
           </mesh>
         ))}
         {[-1, 1].map((s) => (
-          <RoundedBox key={s} args={[1.9, 0.32, 0.75]} radius={0.12} position={[s * 7.05, BH / 2 - 0.02, -0.12]} material={m.button} />
+          <Btn key={s} name={s < 0 ? "l" : "r"} onButton={onButton} axis="y" depth={0.08}>
+            <RoundedBox args={[1.9, 0.32, 0.75]} radius={0.12} position={[s * 7.05, BH / 2 - 0.02, -0.12]} material={m.button} />
+          </Btn>
         ))}
 
         {/* back: print + battery cover */}

@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Environment, Float, Lightformer, PresentationControls } from "@react-three/drei";
 import DSi, { type Director } from "./DSi";
+import type { ButtonName } from "./DSiBody";
 import { preloadAudio, unlockAudio } from "@/lib/sound";
 
 const KONAMI = ["ArrowUp", "ArrowUp", "ArrowDown", "ArrowDown", "ArrowLeft", "ArrowRight", "ArrowLeft", "ArrowRight", "b", "a"];
@@ -52,27 +53,78 @@ export default function Experience() {
     director.current?.intro();
   };
 
+  // one place that turns a DS button (clicked on the model or pressed on the keyboard) into an action
+  const press = useCallback((b: ButtonName) => {
+    const d = director.current;
+    if (!d) return;
+    const name = { up: "ArrowUp", down: "ArrowDown", left: "ArrowLeft", right: "ArrowRight" }[b as string] ?? b;
+    konami.current = [...konami.current, name].slice(-KONAMI.length);
+    if (konami.current.join() === KONAMI.join()) d.showSecret();
+    if (d.busy()) return;
+    d.ui.button(b);
+  }, []);
+
+  // holding POWER for a second switches the DS off
+  const powerHeld = useRef<number | null>(null);
+  const onButton = useCallback(
+    (b: ButtonName, phase: "down" | "up") => {
+      const d = director.current;
+      if (b === "power") {
+        if (phase === "down") powerHeld.current = window.setTimeout(() => {
+          powerHeld.current = null;
+          d?.ui.powerOff();
+        }, 900);
+        else if (powerHeld.current !== null) {
+          clearTimeout(powerHeld.current);
+          powerHeld.current = null;
+          press("power");
+        }
+        return;
+      }
+      if (phase === "down") press(b);
+    },
+    [press],
+  );
+
   useEffect(() => {
     preloadAudio();
+    const KEYMAP: Record<string, ButtonName> = {
+      ArrowLeft: "left",
+      ArrowRight: "right",
+      ArrowUp: "up",
+      ArrowDown: "down",
+      Enter: "a",
+      " ": "a",
+      a: "a",
+      Escape: "b",
+      Backspace: "b",
+      b: "b",
+      x: "x",
+      y: "y",
+      q: "l",
+      l: "l",
+      e: "r",
+      r: "r",
+      s: "start",
+      Shift: "select",
+    };
     const onKey = (e: KeyboardEvent) => {
       const d = director.current;
       if (!d) return;
-      const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
-      konami.current = [...konami.current, k].slice(-KONAMI.length);
-      if (konami.current.join() === KONAMI.join()) d.showSecret();
-      if (d.busy()) return;
-      if (e.key !== "Escape" && d.ui.typeKey(e)) {
+      if (!d.busy() && e.key !== "Escape" && d.ui.typeKey(e)) {
         e.preventDefault();
         return;
       }
-      if (k === "ArrowLeft") d.ui.key("left");
-      else if (k === "ArrowRight") d.ui.key("right");
-      else if (k === "Enter" || k === "a" || k === " ") d.ui.key("a");
-      else if (k === "Escape" || k === "b" || k === "Backspace") d.ui.key("b");
+      const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+      const b = KEYMAP[k];
+      if (b) {
+        e.preventDefault();
+        press(b);
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [press]);
 
   return (
     <>
@@ -111,7 +163,7 @@ export default function Experience() {
           >
             <Float speed={1.4} rotationIntensity={0.35} floatIntensity={0.6} floatingRange={[-0.3, 0.3]}>
               <group position={[0, 2.2, 0]}>
-                <DSi onReady={onReady} />
+                <DSi onReady={onReady} onButton={onButton} />
               </group>
             </Float>
           </PresentationControls>
@@ -125,7 +177,7 @@ export default function Experience() {
           </button>
         </div>
       )}
-      <div className="hint">drag to tilt · scroll to zoom · tap the screen or use ← → enter esc · tap a cart to swap it in</div>
+      <div className="hint">drag to tilt · scroll to zoom · click the screen or the DS&apos;s buttons (or arrows, enter, esc, q/e for L/R) · tap a cart to swap it in</div>
     </>
   );
 }
