@@ -26,6 +26,7 @@ const FILES = {
   iconFlipnote: "dsi-ui/home-icon-flipnote.png",
   iconCamera: "dsi-ui/icon-camera.png",
   iconCameraAnim: "dsi-ui/icon-camera-anim.png",
+  iconPictochatAnim: "dsi-ui/icon-pictochat-anim.png",
   flipFrog: "flipnote/frog.png",
   flipTitle: "flipnote/title.png",
   flipPaper: "flipnote/paper.png",

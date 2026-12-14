@@ -689,6 +689,12 @@ export class ScreenUI {
       return void ctx.drawImage(sprites.iconCameraAnim, fr * 32, 0, 32, 32, cx - 16, 97, 32, 32);
     }
     if (id === "camera" && sprites.iconCamera) return void ctx.drawImage(sprites.iconCamera, cx - 16, 97);
+    if (id === "pictochat" && sprites.iconPictochatAnim && i === this.sel && !this.moving) {
+      // blushes, then the antenna pops up (rebuilt from a video of my DSi)
+      const t = (performance.now() / 1000) % 2.5;
+      const fr = t < 0.4 ? 0 : t < 1.4 ? 1 : t < 1.7 ? 0 : 2;
+      return void ctx.drawImage(sprites.iconPictochatAnim, fr * 32, 0, 32, 32, cx - 16, 97, 32, 32);
+    }
     if (id === "pictochat" && sprites.iconPictochat) return void ctx.drawImage(sprites.iconPictochat, cx - 16, 97);
     if (id === "browser" && sprites.iconBrowser) {
       // the real Web icon, animated like on the menu
