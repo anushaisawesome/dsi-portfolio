@@ -647,9 +647,10 @@ export class ScreenUI {
       ctx.restore();
     }
     // selection: pink START border (left half + mirrored right half) and START text
-    if (!this.moving && bubbleA > 0 && !launching) {
+    if (bubbleA > 0 && !launching) {
       ctx.globalAlpha = bubbleA;
-      const zf = [0, 1, 2, 1, 0][Math.min(4, Math.floor(this.landT * FPS))];
+      // the frame stays put in the middle while icons slide under it (like my DSi), and pulses when one lands
+      const zf = this.moving ? 0 : [0, 1, 2, 1, 0][Math.min(4, Math.floor(this.landT * FPS))];
       frame(ctx, "startBorder", 80, zf, 96, 81);
       frame(ctx, "startBorder", 80, zf, 128, 81, true);
       frame(ctx, "startText", 16, 1, 96, 143);
