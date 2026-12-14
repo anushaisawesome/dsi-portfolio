@@ -141,6 +141,17 @@ function labelTexture(id: CartId) {
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.magFilter = THREE.NearestFilter;
+  // a designed label in public/carts/<id>-label.png (1184x920) replaces this placeholder
+  const designed = new Image();
+  designed.onload = () => {
+    c.width = designed.width;
+    c.height = designed.height;
+    c.getContext("2d")!.drawImage(designed, 0, 0);
+    tex.magFilter = THREE.LinearFilter;
+    tex.anisotropy = 8;
+    tex.needsUpdate = true;
+  };
+  designed.src = `/carts/${id}-label.png`;
   return tex;
 }
 

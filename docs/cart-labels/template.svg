@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1184" height="920" viewBox="0 0 1184 920" font-family="Helvetica, Arial, sans-serif">
+<rect width="1184" height="920" fill="#ffffff"/>
+<rect x="40" y="40" width="1104" height="840" fill="none" stroke="#f0388c" stroke-width="4" stroke-dasharray="20 12"/>
+<text x="56" y="80" font-size="28" fill="#f0388c">safe area (1 mm in from every edge)</text>
+<rect x="0" y="0" width="1184" height="140" fill="#eef0f4"/>
+<text x="56" y="98" font-size="34" fill="#6b7280">top strip, ~3.5 mm: platform mark (e.g. NINTENDO DSi) on real cards</text>
+<rect x="40" y="170" width="1104" height="560" fill="none" stroke="#9ca3af" stroke-width="3"/>
+<text x="592.0" y="460" font-size="40" fill="#9ca3af" text-anchor="middle">main art + the title</text>
+<text x="592.0" y="510" font-size="28" fill="#9ca3af" text-anchor="middle">the thing people read from across the room</text>
+<rect x="40" y="760" width="1104" height="120" fill="none" stroke="#9ca3af" stroke-width="3"/>
+<text x="592.0" y="830" font-size="28" fill="#9ca3af" text-anchor="middle">bottom band: small print (publisher, code, rating box on real cards)</text>
+<text x="1128" y="870" font-size="24" fill="#6b7280" text-anchor="end">1184 x 920 px · 29.6 x 23 mm · export as PNG</text>
+</svg>
