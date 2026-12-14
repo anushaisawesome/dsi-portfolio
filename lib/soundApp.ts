@@ -131,7 +131,35 @@ export class SoundApp {
     t.cover ??= hit.cover;
   }
 
-  // full song if any tier has it, else the preview. Links expire, so this runs at play time.
+  // starts a source and waits until sound is actually coming out (or it fails / stalls)
+  private async tryStart(url: string, protocol: "hls" | "progressive", t: Track) {
+    this.hls?.destroy();
+    this.hls = null;
+    if (protocol === "hls" && !this.audio.canPlayType("application/vnd.apple.mpegurl")) {
+      const { default: HlsJs } = await import("hls.js");
+      this.hls = new HlsJs();
+      this.hls.loadSource(url);
+      this.hls.attachMedia(this.audio);
+    } else this.audio.src = url;
+    const a = this.audio;
+    const ok = await new Promise<boolean>((resolve) => {
+      const done = (v: boolean) => {
+        clearTimeout(timer);
+        a.removeEventListener("playing", yes);
+        a.removeEventListener("error", no);
+        resolve(v);
+      };
+      const yes = () => done(true);
+      const no = () => done(false);
+      const timer = setTimeout(() => done(false), 15000);
+      a.addEventListener("playing", yes);
+      a.addEventListener("error", no);
+      a.play().catch(no);
+    });
+    return ok && this.playing === t;
+  }
+
+  // full song if any tier has it, falling back to the preview if it won't start. Links expire, so this runs at play time.
   private async loadAudio(t: Track) {
     await this.details(t).catch(() => {});
     const q = new URLSearchParams({ track: t.title, artist: t.artist, duration: String(t.duration ?? "") });
@@ -139,20 +167,13 @@ export class SoundApp {
       .then((r) => r.json())
       .catch(() => ({ source: null }));
     if (this.playing !== t) return false;
-    if (full.source) {
+    if (full.source && (await this.tryStart(full.url, full.protocol, t))) {
       t.source = full.source;
-      if (full.protocol === "hls" && !this.audio.canPlayType("application/vnd.apple.mpegurl")) {
-        const { default: HlsJs } = await import("hls.js");
-        this.hls = new HlsJs();
-        this.hls.loadSource(full.url);
-        this.hls.attachMedia(this.audio);
-      } else this.audio.src = full.url;
-    } else if (t.preview) {
-      t.source = "preview";
-      this.audio.src = t.preview;
-    } else return false;
-    await this.audio.play();
-    return true;
+      return true;
+    }
+    if (this.playing !== t || !t.preview) return false;
+    t.source = "preview";
+    return this.tryStart(t.preview, "progressive", t);
   }
 
   private async play(t: Track) {
