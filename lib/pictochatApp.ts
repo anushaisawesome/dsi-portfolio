@@ -173,12 +173,12 @@ export class PictoChatApp {
     // newest message at the bottom; scrolling moves up through older ones
     let y = H - 4;
     const end = this.log.length - 1 - this.scroll;
-    for (let i = end; i >= 0 && y > -60; i--) {
-      const h = 60;
-      y -= h + 4;
-      ctx.drawImage(this.log[i].pic, 0, 0, BOX.w, BOX.h, 12, y, 232, h);
+    // messages are shown at full size (not squashed), newest at the bottom like the real log
+    for (let i = end; i >= 0 && y > -BOX.h; i--) {
+      y -= BOX.h + 4;
+      ctx.drawImage(this.log[i].pic, 12, y);
       ctx.strokeStyle = "#6b7280";
-      ctx.strokeRect(12.5, y + 0.5, 231, h - 1);
+      ctx.strokeRect(12.5, y + 0.5, BOX.w - 1, BOX.h - 1);
     }
   }
 
