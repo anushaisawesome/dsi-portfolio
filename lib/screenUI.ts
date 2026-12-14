@@ -690,8 +690,10 @@ export class ScreenUI {
     }
     if (id === "camera" && sprites.iconCamera) return void ctx.drawImage(sprites.iconCamera, cx - 16, 97);
     if (id === "pictochat" && sprites.iconPictochatAnim && i === this.sel && !this.moving) {
-      // timing read off a video of my DSi at 10 fps: 0 plain, 1 blush, 2 antenna, 3 two faces side by side, 4 stacked like a DS
-      const SEQ: [number, number][] = [[0, 0.5], [3, 0.3], [0, 0.4], [2, 0.8], [0, 0.9], [4, 0.3], [0, 0.5], [2, 0.9], [0, 0.6], [1, 1.4], [0, 0.4]];
+      // read off a close-up video of my DSi: the face is a little TV whose picture blushes, grows an antenna,
+      // and rolls sideways / upwards like a TV losing hold. frames: 0 plain, 1 blush, 2 antenna, 3-9 sideways roll, 10-16 upward roll
+      const roll = (from: number): [number, number][] => Array.from({ length: 7 }, (_, k) => [from + k, 0.05]);
+      const SEQ: [number, number][] = [[0, 0.5], ...roll(3), [0, 0.4], [2, 0.8], [0, 0.9], ...roll(10), [0, 0.5], [2, 0.9], [0, 0.6], [1, 1.4], [0, 0.4]];
       let t = (performance.now() / 1000) % SEQ.reduce((a, [, d]) => a + d, 0);
       let fr = 0;
       for (const [f, d] of SEQ) {
