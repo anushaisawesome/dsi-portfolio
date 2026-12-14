@@ -54,8 +54,10 @@ The menu's timings come from the source of [TWiLight Menu++](https://github.com/
 - Scroll to zoom in until you can see the pixel grid
 
 ### Apps
+- **Camera**: a working photobooth. Uses your webcam in the DSi's 15-bit colour, with the real frames (yes, the Mario hat), drawing and stamps. Photos save to your device and are never uploaded
+- **PictoChat**: my guestbook. Draw on the bottom screen and press SEND (for now messages stay on your device)
+- **Flipnote**: my build logs as flipbooks, with the frog. You can draw on the paper too
 - **Notes**: my writing, opened like the DSi Browser, with full posts on Substack
-- Camera, PictoChat and Flipnote are next
 - There's a secret if you know the Konami code
 
 ## Controls
@@ -93,6 +95,9 @@ Nothing from Nintendo is stored in this repo. Each folder in `public/` has a REA
 | `music` | [archive.org: DSi System Music](https://archive.org/download/nintendo-dsi-system-music) |
 | `boot`, `twilight-dsi`, `fonts/dsi` | [TWiLight Menu++](https://github.com/DS-Homebrew/TWiLightMenu) (GPL-3) |
 | `dsi-ui` | [The Spriters Resource: System BIOS (DSi)](https://www.spriters-resource.com/ds_dsi/systembiosdsi/) and [Flipnote Studio](https://www.spriters-resource.com/ds_dsi/flipnotestudio/) |
+| `camera` | [The Spriters Resource: System BIOS (DSi)](https://www.spriters-resource.com/ds_dsi/systembiosdsi/) (Camera frames and graffiti) |
+| `pictochat` | [ayunami2000/ayunpictojava](https://github.com/ayunami2000/ayunpictojava) |
+| `flipnote` | [The Spriters Resource: Flipnote Studio](https://www.spriters-resource.com/ds_dsi/flipnotestudio/) |
 | `brand` | Wikimedia Commons |
 | `album` | My DSi camera photos |
 

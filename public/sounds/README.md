@@ -7,3 +7,4 @@
 
 missing files fall back to synth beeps, so the site still runs without them.
 | shutter, frameSet, draw, stamp, save, erase | TWL_CMN_SE_SHUTTER and TWL_FOT_SE_* from [The Sounds Resource: Nintendo DSi Camera](https://sounds.spriters-resource.com/ds_dsi/systembiosdsi/asset/481307/) |
+| pc_send, pc_receive, pc_clear, pc_start_app, pc_pen | PictoChat sounds from [ayunpictojava](https://github.com/ayunami2000/ayunpictojava) |

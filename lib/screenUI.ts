@@ -5,6 +5,8 @@ import { drawIcon } from "./icons";
 import { frame, loadSprites, sprites } from "./sprites";
 import { LAUNCH_DOTS_SIZE, LAUNCH_DOTS_XY } from "./launchDots";
 import { CameraApp } from "./cameraApp";
+import { PictoChatApp } from "./pictochatApp";
+import { FlipnoteApp } from "./flipnoteApp";
 import {
   hasDsiFont,
   loadDsiFonts,
@@ -272,9 +274,13 @@ export class ScreenUI {
   private browserView: "home" | "index" | "post" = "home";
   private moving = false;
   private camera: CameraApp | null = null;
+  private picto: PictoChatApp | null = null;
+  private flip: FlipnoteApp | null = null;
   // true while an app wants stylus drags (so the DS doesn't tilt)
   get wantsDrag() {
-    return this.mode === "app" && APPS[this.openApp].id === "camera" && !!this.camera?.drawing;
+    if (this.mode !== "app") return false;
+    const id = APPS[this.openApp].id;
+    return (id === "camera" && !!this.camera?.drawing) || id === "pictochat" || (id === "flipnote" && !!this.flip?.drawing);
   }
   private landT = 99; // seconds since the selection last landed
   private post = 0;
@@ -314,6 +320,14 @@ export class ScreenUI {
       this.camera ??= new CameraApp((n) => this.onSound(n));
       void this.camera.open();
     }
+    if (mode === "app" && APPS[this.openApp].id === "pictochat") {
+      this.picto ??= new PictoChatApp((n) => this.onSound(n));
+      this.picto.open();
+    }
+    if (mode === "app" && APPS[this.openApp].id === "flipnote") {
+      this.flip ??= new FlipnoteApp((n) => this.onSound(n));
+      this.flip.open();
+    }
     // background music follows the screen, like the real thing
     if (mode === "menu") this.onMusic("menu");
     else if (mode === "app") {
@@ -350,6 +364,14 @@ export class ScreenUI {
       }
     } else if (this.mode === "app") {
       if (APPS[this.openApp].id === "browser") return this.tapBrowser(x, y);
+      if (APPS[this.openApp].id === "flipnote" && this.flip) {
+        if (this.flip.tap(x, y) === "exit") this.key("b");
+        return;
+      }
+      if (APPS[this.openApp].id === "pictochat" && this.picto) {
+        if (this.picto.tap(x, y) === "exit") this.key("b");
+        return;
+      }
       if (APPS[this.openApp].id === "camera" && this.camera) {
         if (this.camera.tap(x, y) === "exit") this.key("b");
         return;
@@ -359,7 +381,10 @@ export class ScreenUI {
   }
 
   stroke(x: number, y: number, phase: "down" | "move" | "up") {
-    if (this.wantsDrag) this.camera?.stroke(x, y, phase);
+    if (!this.wantsDrag) return;
+    if (APPS[this.openApp].id === "pictochat") this.picto?.stroke(x, y, phase);
+    else if (APPS[this.openApp].id === "flipnote") this.flip?.stroke(x, y, phase);
+    else this.camera?.stroke(x, y, phase);
   }
 
   key(k: "left" | "right" | "a" | "b") {
@@ -381,6 +406,8 @@ export class ScreenUI {
       }
     } else if (this.mode === "app" && k === "a" && APPS[this.openApp].id === "camera") {
       this.camera?.shoot();
+    } else if (this.mode === "app" && k === "b" && APPS[this.openApp].id === "flipnote" && this.flip?.back()) {
+      return;
     } else if (this.mode === "app" && k === "b") {
       this.onSound("back");
       this.go("menu");
@@ -655,6 +682,11 @@ export class ScreenUI {
       ctx.drawImage(sprites.iconFlipnote, 1 + fr * 33, 1, 32, 32, cx - 16, 97, 32, 32);
       return;
     }
+    if (id === "camera" && sprites.iconCameraAnim && i === this.sel && !this.moving) {
+      // the lens tiles cycle colour when selected (frames captured from a real DSi menu, 30 fps)
+      const fr = Math.floor(performance.now() / 33) % 21;
+      return void ctx.drawImage(sprites.iconCameraAnim, fr * 32, 0, 32, 32, cx - 16, 97, 32, 32);
+    }
     if (id === "camera" && sprites.iconCamera) return void ctx.drawImage(sprites.iconCamera, cx - 16, 97);
     if (id === "pictochat" && sprites.iconPictochat) return void ctx.drawImage(sprites.iconPictochat, cx - 16, 97);
     if (id === "browser" && sprites.iconBrowser) {
@@ -826,6 +858,15 @@ export class ScreenUI {
         box(bot, x, y, w, h, on ? "#ffd3e6" : "#ffffff", on ? "#f0388c" : "#9fb4c8");
         this.text(bot, label, x + w / 2, y + 2, "#2b2b33", "center", "small");
       });
+    } else if (id === "flipnote" && this.flip) {
+      const tx = (ctx: CanvasRenderingContext2D) => (str: string, x: number, y: number, c: string, a: "left" | "center" | "right" = "left", size: FontSize = "large") =>
+        this.text(ctx, str, x, y, c, a, size);
+      this.flip.update(1 / 60);
+      this.flip.drawTop(top, tx(top));
+      this.flip.drawBottom(bot, tx(bot));
+    } else if (id === "pictochat" && this.picto) {
+      this.picto.drawTop(top, (str, x, y, c, a = "left", size = "large") => this.text(top, str, x, y, c, a, size));
+      this.picto.drawBottom(bot);
     } else this.drawPlaceholderApp(top, bot);
     if (this.t < 0.3) {
       top.fillStyle = bot.fillStyle = `rgba(255,255,255,${1 - this.t / 0.3})`;

@@ -18,11 +18,16 @@ export type SoundName =
   | "shutter"
   | "frameSet"
   | "stamp"
-  | "save";
+  | "save"
+  | "pc_send"
+  | "pc_receive"
+  | "pc_clear"
+  | "pc_start_app"
+  | "pc_pen";
 
 let ctx: AudioContext | null = null;
 const files = new Map<SoundName, AudioBuffer | null>();
-const NAMES: SoundName[] = ["boot", "move", "select", "back", "cartOut", "cartIn", "secret", "touch", "scrollEnd", "decide", "startFrame", "cartLock", "cartUnlock", "shutter", "frameSet", "stamp", "save"];
+const NAMES: SoundName[] = ["boot", "move", "select", "back", "cartOut", "cartIn", "secret", "touch", "scrollEnd", "decide", "startFrame", "cartLock", "cartUnlock", "shutter", "frameSet", "stamp", "save", "pc_send", "pc_receive", "pc_clear", "pc_start_app", "pc_pen"];
 
 // create the context and decode every sound up front (it starts suspended until the first click),
 // so the first sounds aren't the synth fallbacks
@@ -115,6 +120,11 @@ export function play(name: SoundName) {
     case "touch":
       tone(1800, 0, 0.02, "square", 0.03);
       break;
+    case "pc_send":
+    case "pc_receive":
+    case "pc_clear":
+    case "pc_start_app":
+    case "pc_pen":
     case "shutter":
     case "frameSet":
     case "stamp":

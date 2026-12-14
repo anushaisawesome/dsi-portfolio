@@ -6,3 +6,4 @@
 | home-icon-browser/shop/sound.png | HOME Menu Icon sheets, same page |
 | home-icon-flipnote.png | [The Spriters Resource: Flipnote Studio / HOME Menu Icon](https://www.spriters-resource.com/ds_dsi/flipnotestudio/) |
 | icon-camera.png, icon-pictochat.png | 32x32 crops from a melonDS capture of a real DSi menu (YouTube fbgOfoCpklw) |
+| icon-camera-anim.png | the Camera icon's selected animation, frames from the same melonDS capture at 30 fps |
