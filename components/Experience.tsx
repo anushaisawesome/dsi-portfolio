@@ -20,7 +20,19 @@ const NAV: { id: string; label: string }[] = [
   { id: "settings", label: "About" },
 ];
 
-const BACKDROP = "/anulog/ssky-bg.mp4";
+// the page behind the DS when nothing is playing. ?bg= previews the options (default not picked yet)
+const BG_OPTIONS: Record<string, string | null> = {
+  ssky: "/anulog/ssky-bg-prores.mp4",
+  daisuki: "/anulog/daisuki.mp4",
+  studio: null,
+  plum: null,
+};
+const BG_NAME = (() => {
+  const q = new URLSearchParams(window.location.search).get("bg");
+  return q && q in BG_OPTIONS ? q : "studio";
+})();
+const BACKDROP = BG_OPTIONS[BG_NAME];
+if (BG_NAME === "studio") document.documentElement.classList.add("light");
 
 const KONAMI = ["ArrowUp", "ArrowUp", "ArrowDown", "ArrowDown", "ArrowLeft", "ArrowRight", "ArrowLeft", "ArrowRight", "b", "a"];
 
@@ -65,6 +77,12 @@ export default function Experience() {
       const { src, time, paused } = (e as CustomEvent<{ src: string | null; time: number; paused?: boolean }>).detail;
       if (!v) return;
       const next = src ?? BACKDROP;
+      // no video behind the DS for the plain backgrounds, until something plays
+      v.classList.toggle("hidden", !next);
+      if (!next) {
+        v.pause();
+        return;
+      }
       // footage of me (not a visual) is dimmed so the DS stays the focus
       v.classList.toggle("footage", next.includes("-arm"));
       if (!v.src.endsWith(next)) {
@@ -184,8 +202,9 @@ export default function Experience() {
 
   return (
     <>
-      <video ref={backdrop} className="backdrop" src={BACKDROP} poster="/anulog/ssky-bg.jpg" autoPlay muted loop playsInline />
-      <header className="site-nav">
+      <div className={`page-bg bg-${BG_NAME}`} />
+      <video ref={backdrop} className={`backdrop${BACKDROP ? "" : " hidden"}`} src={BACKDROP ?? undefined} autoPlay muted loop playsInline />
+      <header className={`site-nav${BG_NAME === "studio" ? " on-light" : ""}`}>
         <span className="me">anusha upadhyay</span>
         <nav>
           {NAV.map((n) => (

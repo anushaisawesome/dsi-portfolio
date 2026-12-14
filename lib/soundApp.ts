@@ -33,7 +33,7 @@ type Track = {
 const VISUALS: Track[] = [
   { title: "Armageddon / Seventh heaven", artist: "MGNA Crrrta", clip: "/anulog/armageddon.mp4", clipHasAudio: true, note: "my visuals" },
   { title: "fire music daisuki", artist: "kimj", clip: "/anulog/daisuki.mp4", note: "my visuals" },
-  { title: "SSKY", artist: "ISOxo", clip: "/anulog/ssky-bg.mp4", note: "my visuals" },
+  { title: "SSKY", artist: "ISOxo", clip: "/anulog/ssky-bg-prores.mp4", note: "my visuals" },
 ];
 const ON_REPEAT: Track[] = [
   { title: "Anthems", artist: "Charli XCX" },

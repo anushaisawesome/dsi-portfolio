@@ -26,6 +26,34 @@ body {
   inset: 0;
 }
 
+/* plain page backgrounds (sharp at any size, unlike a 1280 px video) */
+.page-bg {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}
+.page-bg.bg-studio {
+  /* product-shot backdrop: soft white sweep with a light floor */
+  background: radial-gradient(ellipse 70% 60% at 50% 42%, #ffffff 0%, #f1eef2 55%, #dcd6de 100%);
+}
+.page-bg.bg-plum {
+  background: radial-gradient(ellipse 75% 65% at 50% 40%, #4a1d39 0%, #2a1025 45%, #120910 100%);
+}
+.backdrop.hidden {
+  opacity: 0;
+}
+.site-nav.on-light {
+  color: #2b2430;
+}
+.site-nav.on-light button {
+  color: #2b2430;
+  background: rgba(255, 255, 255, 0.55);
+  border-color: rgba(43, 36, 48, 0.25);
+}
+.site-nav.on-light button.on {
+  color: #fff;
+}
+
 /* my visuals, behind everything */
 .backdrop {
   position: fixed;
@@ -35,7 +63,7 @@ body {
   object-fit: cover;
   opacity: 0.9;
   pointer-events: none;
-  transition: filter 0.6s;
+  transition: filter 0.6s, opacity 0.6s;
 }
 
 .backdrop.footage {
@@ -164,4 +192,15 @@ body {
   opacity: 0.5;
   pointer-events: none;
   padding: 0 16px;
+}
+
+/* dark text on the light studio background */
+html.light body {
+  background: #f1eef2;
+  color: #2b2430;
+}
+html.light .power {
+  color: #2b2430;
+  border-color: #2b2430;
+  background: rgba(255, 255, 255, 0.6);
 }
