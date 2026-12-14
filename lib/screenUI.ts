@@ -529,7 +529,7 @@ export class ScreenUI {
       this.onSound("startFrame");
     }
     this.photoT += dt;
-    if (this.photoT > 4) {
+    if (this.photoT > 7) {
       this.photoT = 0;
       this.photo = (this.photo + 1) % ALBUM_COUNT;
       albumPhoto((this.photo + 1) % ALBUM_COUNT); // preload the next one
