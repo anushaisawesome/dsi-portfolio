@@ -305,7 +305,17 @@ export class ScreenUI {
   scroll = 0;
   cart: CartId = "r4";
   openApp = 0;
-  photo = Math.floor(Math.random() * ALBUM_COUNT);
+  // the album plays in a shuffled order (a fresh shuffle each visit, no repeats until every photo has shown)
+  private albumOrder = (() => {
+    const a = Array.from({ length: ALBUM_COUNT }, (_, i) => i);
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  })();
+  private albumPos = 0;
+  photo = this.albumOrder[0];
   photoT = 0;
   onSound: (s: SoundName) => void = () => {};
   onMusic: (track: string | null) => void = () => {};
@@ -674,8 +684,9 @@ export class ScreenUI {
     this.photoT += dt;
     if (this.photoT > 7) {
       this.photoT = 0;
-      this.photo = (this.photo + 1) % ALBUM_COUNT;
-      albumPhoto((this.photo + 1) % ALBUM_COUNT); // preload the next one
+      this.albumPos = (this.albumPos + 1) % ALBUM_COUNT;
+      this.photo = this.albumOrder[this.albumPos];
+      albumPhoto(this.albumOrder[(this.albumPos + 1) % ALBUM_COUNT]); // preload the next one
     }
     if (this.mode === "boot") {
       // the jingle and the logo animation start together (the "i" lands on the twinkle)
