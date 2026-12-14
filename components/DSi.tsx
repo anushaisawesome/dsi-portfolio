@@ -372,6 +372,13 @@ export default function DSi({ onReady }: { onReady: (d: Director) => void }) {
       cartRefs.current.secret.visible = false;
   });
 
+  const onStroke = (e: ThreeEvent<PointerEvent>, phase: "down" | "move" | "up") => {
+    if (!ui.wantsDrag || !e.uv) return;
+    if (phase === "move" && e.buttons === 0) return;
+    e.stopPropagation();
+    ui.stroke(e.uv.x * W, (1 - e.uv.y) * H, phase);
+  };
+
   const onScreen = (e: ThreeEvent<MouseEvent>) => {
     e.stopPropagation();
     if (e.delta > 6) return;
@@ -391,6 +398,7 @@ export default function DSi({ onReady }: { onReady: (d: Director) => void }) {
           glassBot={glassBot}
           bottomScreen={bottomScreen}
           onScreen={onScreen}
+          onStroke={onStroke}
         />
       </group>
 

@@ -6,3 +6,4 @@
 | cartIn, cartLock, cartOut, cartUnlock | cut from [inserting and removing a cartridge in a nintendo ds](https://audio.com/auralspectrawizard/audio/inserting-and-removing-a-cartridge-in-a-nintendo-ds) (auralspectrawizard, audio.com), high-passed at 900 Hz |
 
 missing files fall back to synth beeps, so the site still runs without them.
+| shutter, frameSet, draw, stamp, save, erase | TWL_CMN_SE_SHUTTER and TWL_FOT_SE_* from [The Sounds Resource: Nintendo DSi Camera](https://sounds.spriters-resource.com/ds_dsi/systembiosdsi/asset/481307/) |

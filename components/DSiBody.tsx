@@ -42,9 +42,10 @@ type Props = {
   glassBot: THREE.Material;
   bottomScreen: Ref<THREE.Mesh>;
   onScreen: (e: ThreeEvent<MouseEvent>) => void;
+  onStroke: (e: ThreeEvent<PointerEvent>, phase: "down" | "move" | "up") => void;
 };
 
-export default function DSiBody({ topMat, botMat, glassTop, glassBot, bottomScreen, onScreen }: Props) {
+export default function DSiBody({ topMat, botMat, glassTop, glassBot, bottomScreen, onScreen, onStroke }: Props) {
   const m = useMemo(() => {
     const inner = new THREE.MeshPhysicalMaterial({ color: "#5a1624", roughness: 0.62, metalness: 0.08, sheen: 0.3, sheenColor: new THREE.Color("#a3506a") });
     const outer = new THREE.MeshPhysicalMaterial({ color: "#5c0f22", roughness: 0.22, metalness: 0.18, clearcoat: 1, clearcoatRoughness: 0.06 });
@@ -202,7 +203,12 @@ export default function DSiBody({ topMat, botMat, glassTop, glassBot, bottomScre
         <mesh position={[0, 0.2, z + 0.03]} material={m.bezel}>
           <planeGeometry args={[SW + 0.35, SH + 0.35]} />
         </mesh>
-        <mesh ref={bottomScreen} position={[0, 0.2, z + 0.05]} material={botMat} onClick={onScreen}>
+        <mesh ref={bottomScreen} position={[0, 0.2, z + 0.05]} material={botMat}
+          onClick={onScreen}
+          onPointerDown={(e) => onStroke(e, "down")}
+          onPointerMove={(e) => onStroke(e, "move")}
+          onPointerUp={(e) => onStroke(e, "up")}
+        >
           <planeGeometry args={[SW, SH]} />
         </mesh>
         <mesh position={[0, 0.2, z + 0.08]} material={glassBot}>

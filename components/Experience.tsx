@@ -33,6 +33,12 @@ function WheelZoom() {
 export default function Experience() {
   const director = useRef<Director | null>(null);
   const [powered, setPowered] = useState(false);
+  // while drawing on a photo, dragging draws instead of tilting the DS
+  const [drawMode, setDrawMode] = useState(false);
+  useEffect(() => {
+    const id = setInterval(() => setDrawMode(!!director.current?.ui.wantsDrag), 200);
+    return () => clearInterval(id);
+  }, []);
   const konami = useRef<string[]>([]);
 
   const onReady = useCallback((d: Director) => {
@@ -91,6 +97,7 @@ export default function Experience() {
             <Lightformer form="rect" intensity={0.6} position={[0, -12, 6]} rotation-x={Math.PI / 2} scale={[20, 6, 1]} />
           </Environment>
           <PresentationControls
+            enabled={!drawMode}
             global
             snap
             speed={1.4}

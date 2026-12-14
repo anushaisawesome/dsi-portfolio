@@ -51,6 +51,7 @@ next-env.d.ts
 /public/brand/*
 /public/fonts/dsi/*
 /public/album/*
+/public/camera/*
 !/public/*/README.md
 !/public/fonts/dsi/README.md
 /reference

@@ -4,6 +4,7 @@
 import { drawIcon } from "./icons";
 import { frame, loadSprites, sprites } from "./sprites";
 import { LAUNCH_DOTS_SIZE, LAUNCH_DOTS_XY } from "./launchDots";
+import { CameraApp } from "./cameraApp";
 import {
   hasDsiFont,
   loadDsiFonts,
@@ -270,6 +271,11 @@ export class ScreenUI {
   private dropPattern = DROP_PATTERNS[2];
   private browserView: "home" | "index" | "post" = "home";
   private moving = false;
+  private camera: CameraApp | null = null;
+  // true while an app wants stylus drags (so the DS doesn't tilt)
+  get wantsDrag() {
+    return this.mode === "app" && APPS[this.openApp].id === "camera" && !!this.camera?.drawing;
+  }
   private landT = 99; // seconds since the selection last landed
   private post = 0;
 
@@ -301,14 +307,19 @@ export class ScreenUI {
   }
 
   private go(mode: Mode) {
+    if (this.mode === "app" && mode !== "app") this.camera?.close();
     this.mode = mode;
     this.t = 0;
+    if (mode === "app" && APPS[this.openApp].id === "camera") {
+      this.camera ??= new CameraApp((n) => this.onSound(n));
+      void this.camera.open();
+    }
     // background music follows the screen, like the real thing
     if (mode === "menu") this.onMusic("menu");
     else if (mode === "app") {
       const id = APPS[this.openApp].id;
       this.onMusic(
-        id === "camera" ? "camera-menu" : id === "settings" ? "settings" : id === "flipnote" ? "flipnote-intro>flipnote-theme" : null,
+        id === "camera" ? "camera-take" : id === "settings" ? "settings" : id === "flipnote" ? "flipnote-intro" : null,
       );
     } else this.onMusic(null);
   }
@@ -339,8 +350,16 @@ export class ScreenUI {
       }
     } else if (this.mode === "app") {
       if (APPS[this.openApp].id === "browser") return this.tapBrowser(x, y);
+      if (APPS[this.openApp].id === "camera" && this.camera) {
+        if (this.camera.tap(x, y) === "exit") this.key("b");
+        return;
+      }
       if (y > 140) this.key("b");
     }
+  }
+
+  stroke(x: number, y: number, phase: "down" | "move" | "up") {
+    if (this.wantsDrag) this.camera?.stroke(x, y, phase);
   }
 
   key(k: "left" | "right" | "a" | "b") {
@@ -360,6 +379,8 @@ export class ScreenUI {
         this.onSound("select");
         this.go("launch");
       }
+    } else if (this.mode === "app" && k === "a" && APPS[this.openApp].id === "camera") {
+      this.camera?.shoot();
     } else if (this.mode === "app" && k === "b") {
       this.onSound("back");
       this.go("menu");
@@ -793,8 +814,19 @@ export class ScreenUI {
     top: CanvasRenderingContext2D,
     bot: CanvasRenderingContext2D,
   ) {
-    if (APPS[this.openApp].id === "browser") this.drawBrowser(top, bot);
-    else this.drawPlaceholderApp(top, bot);
+    const id = APPS[this.openApp].id;
+    if (id === "browser") this.drawBrowser(top, bot);
+    else if (id === "camera" && this.camera) {
+      const text = (str: string, x: number, y: number, c: string, a: "left" | "center" | "right" = "left", size: FontSize = "large") =>
+        this.text(top, str, x, y, c, a, size);
+      const textB = (str: string, x: number, y: number, c: string, a: "left" | "center" | "right" = "left", size: FontSize = "large") =>
+        this.text(bot, str, x, y, c, a, size);
+      this.camera.drawTop(top, text);
+      this.camera.drawBottom(bot, textB, (x, y, w, h, label, on) => {
+        box(bot, x, y, w, h, on ? "#ffd3e6" : "#ffffff", on ? "#f0388c" : "#9fb4c8");
+        this.text(bot, label, x + w / 2, y + 2, "#2b2b33", "center", "small");
+      });
+    } else this.drawPlaceholderApp(top, bot);
     if (this.t < 0.3) {
       top.fillStyle = bot.fillStyle = `rgba(255,255,255,${1 - this.t / 0.3})`;
       top.fillRect(0, 0, W, H);

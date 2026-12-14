@@ -11,4 +11,3 @@ DSi system music, from [archive.org: DSi System Music](https://archive.org/downl
 | settings.mp3 | 21. System Settings |
 | sound-startup.mp3 | 17. Nintendo DSi Sound - Startup |
 | flipnote-intro.mp3 | Flipnote Studio intro sound (YouTube ibzVIeXSow0) |
-| flipnote-theme.mp3 | Flipnote Studio title theme (YouTube _7hiWhbYqwE) |

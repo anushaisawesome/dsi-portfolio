@@ -14,11 +14,15 @@ export type SoundName =
   | "decide"
   | "startFrame"
   | "cartLock"
-  | "cartUnlock";
+  | "cartUnlock"
+  | "shutter"
+  | "frameSet"
+  | "stamp"
+  | "save";
 
 let ctx: AudioContext | null = null;
 const files = new Map<SoundName, AudioBuffer | null>();
-const NAMES: SoundName[] = ["boot", "move", "select", "back", "cartOut", "cartIn", "secret", "touch", "scrollEnd", "decide", "startFrame", "cartLock", "cartUnlock"];
+const NAMES: SoundName[] = ["boot", "move", "select", "back", "cartOut", "cartIn", "secret", "touch", "scrollEnd", "decide", "startFrame", "cartLock", "cartUnlock", "shutter", "frameSet", "stamp", "save"];
 
 // create the context and decode every sound up front (it starts suspended until the first click),
 // so the first sounds aren't the synth fallbacks
@@ -111,6 +115,12 @@ export function play(name: SoundName) {
     case "touch":
       tone(1800, 0, 0.02, "square", 0.03);
       break;
+    case "shutter":
+    case "frameSet":
+    case "stamp":
+    case "save":
+      tone(1200, 0, 0.05, "square", 0.04);
+      break;
     case "cartUnlock":
     case "cartLock":
       thunk(0, 0.25);
@@ -155,7 +165,8 @@ export function playMusic(name: string | null) {
   // "a>b" plays a once (a startup jingle), then loops b
   const [first, then] = name.split(">");
   const el = new Audio(`/music/${first}.mp3`);
-  el.loop = !then;
+  // jingles (*-intro, *-title) play once; app music loops
+  el.loop = !then && !/-(intro|title)$/.test(first);
   el.volume = 0.45;
   if (then)
     el.onended = () => {
