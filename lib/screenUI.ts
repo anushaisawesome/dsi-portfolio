@@ -339,7 +339,10 @@ export class ScreenUI {
   }
 
   private go(mode: Mode) {
-    if (this.mode === "app" && mode !== "app") this.camera?.close();
+    if (this.mode === "app" && mode !== "app") {
+      this.camera?.close();
+      this.picto?.close();
+    }
     this.mode = mode;
     this.t = 0;
     if (mode === "app" && APPS[this.openApp].id === "camera") {
@@ -409,7 +412,17 @@ export class ScreenUI {
         return;
       }
       if (APPS[this.openApp].id === "camera" && this.camera) {
-        if (this.camera.tap(x, y) === "exit") this.key("b");
+        const r = this.camera.tap(x, y);
+        if (r === "exit") this.key("b");
+        if (r === "chat") {
+          // hand the photo to PictoChat, the way a DSi photo would go into a message
+          const photo = this.camera.finished();
+          this.camera.close();
+          this.picto ??= new PictoChatApp((n) => this.onSound(n));
+          this.openApp = APPS.findIndex((a) => a.id === "pictochat");
+          this.go("app");
+          this.picto.attachPhoto(photo);
+        }
         return;
       }
       if (y > 140) this.key("b");

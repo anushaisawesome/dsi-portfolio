@@ -174,14 +174,24 @@ export class CameraApp {
       ctx.fillStyle = c;
       ctx.fillRect(6 + i * 20, 171, 14, 14);
     });
-    button(86, 169, 52, 19, "Stamp", this.graffiti >= 0);
-    button(142, 169, 34, 19, "Clear");
-    button(180, 169, 36, 19, "Save");
-    button(220, 169, 34, 19, "Back");
+    button(84, 169, 36, 19, "Stamp", this.graffiti >= 0);
+    button(122, 169, 32, 19, "Clear");
+    button(156, 169, 30, 19, "Save");
+    button(188, 169, 32, 19, "Chat", true);
+    button(222, 169, 32, 19, "Back");
   }
 
-  // returns true if handled; "exit" when the user wants to leave the app
-  tap(x: number, y: number): boolean | "exit" {
+  // the finished photo (frame, stamps, doodles) to post in PictoChat
+  finished() {
+    const c = document.createElement("canvas");
+    c.width = W;
+    c.height = H;
+    this.compose(c.getContext("2d")!, this.photo, true);
+    return c;
+  }
+
+  // returns true if handled; "exit" to leave the app; "chat" to post the photo in PictoChat
+  tap(x: number, y: number): boolean | "exit" | "chat" {
     if (this.mode === "shoot") {
       if (y > 168 && x < 66) return "exit";
       if (y < 86) {
@@ -196,12 +206,13 @@ export class CameraApp {
       return true;
     }
     if (y > 166) {
-      if (x < 84) this.pen = Math.min(3, Math.max(0, Math.floor((x - 4) / 20)));
-      else if (x < 140) {
+      if (x < 82) this.pen = Math.min(3, Math.max(0, Math.floor((x - 4) / 20)));
+      else if (x < 121) {
         this.graffiti = this.graffiti >= 4 ? -1 : this.graffiti + 1;
         this.sound("stamp");
-      } else if (x < 178) this.ink.getContext("2d")!.clearRect(0, 0, W, H);
-      else if (x < 218) this.save();
+      } else if (x < 155) this.ink.getContext("2d")!.clearRect(0, 0, W, H);
+      else if (x < 187) this.save();
+      else if (x < 221) return "chat";
       else {
         this.mode = "shoot";
         this.ink.getContext("2d")!.clearRect(0, 0, W, H);
