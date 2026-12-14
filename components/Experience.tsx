@@ -61,6 +61,10 @@ export default function Experience() {
       konami.current = [...konami.current, k].slice(-KONAMI.length);
       if (konami.current.join() === KONAMI.join()) d.showSecret();
       if (d.busy()) return;
+      if (e.key !== "Escape" && d.ui.typeKey(e)) {
+        e.preventDefault();
+        return;
+      }
       if (k === "ArrowLeft") d.ui.key("left");
       else if (k === "ArrowRight") d.ui.key("right");
       else if (k === "Enter" || k === "a" || k === " ") d.ui.key("a");

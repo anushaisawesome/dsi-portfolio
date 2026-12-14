@@ -387,6 +387,15 @@ export class ScreenUI {
     else this.camera?.stroke(x, y, phase);
   }
 
+  // physical keyboard typing goes to PictoChat while it's open
+  typeKey(e: KeyboardEvent) {
+    if (this.mode === "app" && APPS[this.openApp].id === "pictochat" && this.picto) {
+      this.picto.keyboard(e);
+      return true;
+    }
+    return false;
+  }
+
   key(k: "left" | "right" | "a" | "b") {
     if (this.mode === "boot" && k === "a") return this.tap(0, 0);
     if (this.mode === "menu") {
@@ -690,10 +699,10 @@ export class ScreenUI {
     }
     if (id === "camera" && sprites.iconCamera) return void ctx.drawImage(sprites.iconCamera, cx - 16, 97);
     if (id === "pictochat" && sprites.iconPictochatAnim && i === this.sel && !this.moving) {
-      // read off a close-up video of my DSi: the face is a little TV whose picture blushes, grows an antenna,
-      // and rolls sideways / upwards like a TV losing hold. frames: 0 plain, 1 blush, 2 antenna, 3-9 sideways roll, 10-16 upward roll
-      const roll = (from: number): [number, number][] => Array.from({ length: 7 }, (_, k) => [from + k, 0.05]);
-      const SEQ: [number, number][] = [[0, 0.5], ...roll(3), [0, 0.4], [2, 0.8], [0, 0.9], ...roll(10), [0, 0.5], [2, 0.9], [0, 0.6], [1, 1.4], [0, 0.4]];
+      // read off a close-up video of my DSi at 60 fps: the face is a little TV. its picture jumps sideways
+      // (box widens, 1.5 faces show) or up (the next face shows below, darker), two positions each, ~7 frames apiece.
+      // frames: 0 plain, 1 blush, 2 antenna, 3-4 sideways, 5-6 upward
+      const SEQ: [number, number][] = [[0, 0.5], [3, 0.12], [4, 0.12], [0, 0.4], [2, 0.8], [0, 0.9], [5, 0.13], [6, 0.15], [0, 0.5], [2, 0.9], [0, 0.6], [1, 1.4], [0, 0.4]];
       let t = (performance.now() / 1000) % SEQ.reduce((a, [, d]) => a + d, 0);
       let fr = 0;
       for (const [f, d] of SEQ) {
@@ -882,7 +891,7 @@ export class ScreenUI {
       this.flip.drawTop(top, tx(top));
       this.flip.drawBottom(bot, tx(bot));
     } else if (id === "pictochat" && this.picto) {
-      this.picto.drawTop(top, (str, x, y, c, a = "left", size = "large") => this.text(top, str, x, y, c, a, size));
+      this.picto.drawTop(top);
       this.picto.drawBottom(bot);
     } else this.drawPlaceholderApp(top, bot);
     if (this.t < 0.3) {

@@ -62,3 +62,11 @@ export function renderDsi(str: string, size: FontSize, color: string) {
   ctx.fillRect(0, 0, w, f.meta.cellH);
   return c;
 }
+
+// true if every character has a glyph in the atlas (otherwise callers fall back to a system font)
+export function dsiCovers(str: string, size: FontSize) {
+  const f = fonts[size];
+  if (!f) return false;
+  for (const ch of str) if (!f.meta.glyphs[ch.codePointAt(0)!]) return false;
+  return true;
+}

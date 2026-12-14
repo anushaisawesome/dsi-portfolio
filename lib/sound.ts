@@ -23,11 +23,18 @@ export type SoundName =
   | "pc_receive"
   | "pc_clear"
   | "pc_start_app"
-  | "pc_pen";
+  | "pc_pen"
+  | "pc_key_down"
+  | "pc_scroll"
+  | "pc_big_pen"
+  | "pc_small_pen"
+  | "pc_eraser"
+  | "pc_retrieve"
+  | "pc_error";
 
 let ctx: AudioContext | null = null;
 const files = new Map<SoundName, AudioBuffer | null>();
-const NAMES: SoundName[] = ["boot", "move", "select", "back", "cartOut", "cartIn", "secret", "touch", "scrollEnd", "decide", "startFrame", "cartLock", "cartUnlock", "shutter", "frameSet", "stamp", "save", "pc_send", "pc_receive", "pc_clear", "pc_start_app", "pc_pen"];
+const NAMES: SoundName[] = ["boot", "move", "select", "back", "cartOut", "cartIn", "secret", "touch", "scrollEnd", "decide", "startFrame", "cartLock", "cartUnlock", "shutter", "frameSet", "stamp", "save", "pc_send", "pc_receive", "pc_clear", "pc_start_app", "pc_pen", "pc_key_down", "pc_scroll", "pc_big_pen", "pc_small_pen", "pc_eraser", "pc_retrieve", "pc_error"];
 
 // create the context and decode every sound up front (it starts suspended until the first click),
 // so the first sounds aren't the synth fallbacks
@@ -125,6 +132,13 @@ export function play(name: SoundName) {
     case "pc_clear":
     case "pc_start_app":
     case "pc_pen":
+    case "pc_key_down":
+    case "pc_scroll":
+    case "pc_big_pen":
+    case "pc_small_pen":
+    case "pc_eraser":
+    case "pc_retrieve":
+    case "pc_error":
     case "shutter":
     case "frameSet":
     case "stamp":
