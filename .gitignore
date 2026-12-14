@@ -58,3 +58,4 @@ next-env.d.ts
 !/public/fonts/dsi/README.md
 /reference
 public/anulog/*
+/media-masters

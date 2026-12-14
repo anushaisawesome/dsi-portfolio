@@ -1,5 +1,7 @@
 // DSi Sound, as my music player. "my visuals" plays my EMG visuals on the top screen; "on repeat" and search
-// play 30 s previews (Deezer, same source as LinerNotes) with a live visualiser that listens to the audio.
+// play full songs (the LinerNotes ladder: SoundCloud -> YouTube -> 30 s Deezer preview) with a live
+// visualiser that listens to the audio.
+import type Hls from "hls.js";
 
 import type { SoundName } from "./sound";
 import { drawLiveViz } from "./liveViz";
@@ -23,6 +25,8 @@ type Track = {
   note?: string;
   preview?: string;
   cover?: string;
+  duration?: number; // seconds, from Deezer: matches the right upload of the song
+  source?: "soundcloud" | "youtube" | "preview"; // where the audio ended up coming from
 };
 
 // edit these: my visuals first, then what I'm listening to
@@ -71,6 +75,7 @@ export class SoundApp {
   private video = document.createElement("video");
   private audio = new Audio();
   private input: HTMLInputElement | null = null;
+  private hls: Hls | null = null;
 
   constructor(
     private sound: (s: SoundName) => void,
@@ -111,15 +116,43 @@ export class SoundApp {
     this.analyser = an;
   }
 
-  private async resolvePreview(t: Track) {
-    if (t.preview) return t.preview;
-    const r = await fetch(`/api/music?q=${encodeURIComponent(`${t.title} ${t.artist}`)}`).then((r) => r.json());
+  // title/artist -> Deezer details (preview, length, cover)
+  private async details(t: Track) {
+    if (t.preview && t.duration) return;
+    const r = await fetch(`/api/music?q=${encodeURIComponent(`${t.title} ${t.artist.split(",")[0]}`)}`).then((r) => r.json());
     const want = t.artist.split(",")[0].trim().toLowerCase();
     const tracks = (r.tracks ?? []) as Track[];
-    const hit = tracks.find((x) => x.artist.toLowerCase().includes(want)) ?? tracks[0];
-    if (!hit?.preview) return null;
+    const hit = tracks.find((x) => x.artist.toLowerCase().includes(want) && x.title.toLowerCase().includes(t.title.toLowerCase())) ??
+      tracks.find((x) => x.artist.toLowerCase().includes(want)) ??
+      tracks[0];
+    if (!hit) return;
+    t.preview ??= hit.preview;
+    t.duration ??= hit.duration;
     t.cover ??= hit.cover;
-    return hit.preview;
+  }
+
+  // full song if any tier has it, else the preview. Links expire, so this runs at play time.
+  private async loadAudio(t: Track) {
+    await this.details(t).catch(() => {});
+    const q = new URLSearchParams({ track: t.title, artist: t.artist, duration: String(t.duration ?? "") });
+    const full = await fetch(`/api/music/full?${q}`)
+      .then((r) => r.json())
+      .catch(() => ({ source: null }));
+    if (this.playing !== t) return false;
+    if (full.source) {
+      t.source = full.source;
+      if (full.protocol === "hls" && !this.audio.canPlayType("application/vnd.apple.mpegurl")) {
+        const { default: HlsJs } = await import("hls.js");
+        this.hls = new HlsJs();
+        this.hls.loadSource(full.url);
+        this.hls.attachMedia(this.audio);
+      } else this.audio.src = full.url;
+    } else if (t.preview) {
+      t.source = "preview";
+      this.audio.src = t.preview;
+    } else return false;
+    await this.audio.play();
+    return true;
   }
 
   private async play(t: Track) {
@@ -139,14 +172,7 @@ export class SoundApp {
         await this.video.play();
         backdrop(t.behind ?? t.clip, 0);
       }
-      if (!t.clipHasAudio) {
-        // previews expire, so they're looked up when played
-        const url = await this.resolvePreview(t);
-        if (this.playing !== t) return;
-        if (!url) throw new Error("no preview");
-        this.audio.src = url;
-        await this.audio.play();
-      }
+      if (!t.clipHasAudio && !(await this.loadAudio(t)) && this.playing === t) throw new Error("nothing to play");
     } catch {
       if (this.playing === t) this.status = "couldn't play that one";
     }
@@ -154,6 +180,8 @@ export class SoundApp {
   }
 
   private stop(clearBackdrop = true) {
+    this.hls?.destroy();
+    this.hls = null;
     this.video.pause();
     this.audio.pause();
     this.video.removeAttribute("src");
@@ -369,7 +397,7 @@ export class SoundApp {
     ctx.fillStyle = "rgba(10,8,14,0.72)";
     ctx.fillRect(0, H - 34, W, 34);
     T.text(ctx, this.fit(p.title, 240), 8, H - 32, "#ffffff");
-    const sub = p.clip && !p.clipHasAudio ? `${p.artist} · 30 s preview` : p.clip ? p.artist : `${p.artist} · 30 s preview`;
+    const sub = p.source === "preview" ? `${p.artist} · 30 s preview` : p.artist;
     T.text(ctx, this.fit(this.loading ? "loading..." : this.status || sub, 240, "small"), 8, H - 15, "#f7a8cb", "left", "small");
   }
 
