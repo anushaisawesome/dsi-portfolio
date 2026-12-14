@@ -1,0 +1,823 @@
+// Draws both DSi screens into 256x192 canvases. The 3D scene maps them onto the screen planes.
+// Everything here is placeholder art in the DSi's layout; real assets replace the drawing calls later.
+
+import { drawIcon } from "./icons";
+import { frame, loadSprites, sprites } from "./sprites";
+import { LAUNCH_DOTS_SIZE, LAUNCH_DOTS_XY } from "./launchDots";
+import {
+  hasDsiFont,
+  loadDsiFonts,
+  measureDsi,
+  renderDsi,
+  type FontSize,
+} from "./dsiFont";
+import type { SoundName } from "./sound";
+
+export const W = 256;
+export const H = 192;
+const SPACING = 64; // icon spacing on the real menu
+
+export type CartId = "r4" | "anulog" | "brain" | "secret";
+type Mode = "off" | "boot" | "exit" | "menu" | "launch" | "app";
+
+// Timings: TWiLight Menu++'s DSi theme source (title/arm9/source/bootsplash.cpp,
+// romsel_dsimenutheme/.../graphics.cpp, launchDots.cpp), checked against a melonDS capture of a real DSi.
+// The DSi runs at 60 fps; the boot GIFs at 50 fps.
+const FPS = 60;
+const LOGO_END = 111 * 0.02; // top logo animation length; then it waits for input
+const BOOT_SOUND_AT = 26 * 0.02; // jingle starts on logo frame 26
+const EXIT_FADE = 25 / FPS; // fade to white after the tap
+const MENU_FADE = 20 / FPS; // menu fades in from white ("slow fade"), then the icons drop
+const BUBBLE_IN = 1.25; // name bubble + START frame appear (from the capture)
+const PHOTO_IN = 0.9; // top-screen photo slides down (from the capture)
+const LAUNCH = 36 / FPS; // launch dots run 36 frames
+const LAUNCH_FADE = 0.45; // then white
+// icon drop: start 165px up, 7px/frame down, gravity 0.375, restitution 0.37, 3 bounces
+const DROP = { y0: -165, v0: 7, g: 0.375, e: 0.37 };
+// delay patterns in frames for the 5 visible slots (left..right); one is picked at random each boot
+const DROP_PATTERNS = [
+  [6, 10, 14, 18, 22], // left to right
+  [22, 18, 14, 10, 6], // right to left
+  [14, 11, 8, 11, 14], // V
+  [8, 11, 14, 11, 8], // inverted V
+];
+// H&S bottom GIF: frame 0 holds until the logo is done, then frames 1..37 loop (the prompt pulses)
+const HS_DUR = [0.02, 0.02, 0.02, 0.02, 0.04, 0.04, 0.04, 0.04, 0.02, 0.02, 0.02, 0.02, 0.02, 0.04, 0.04, 0.04, 0.04, 0.04, 0.04, 0.02, 0.04, 0.04, 0.04, 0.04, 0.04, 0.04, 0.02, 0.02, 0.02, 0.02, 0.02, 0.04, 0.04, 0.04, 0.04, 0.02, 0.02, 0.02];
+
+// launch dots: 12 dots orbiting the selected box over 36 frames (positions and sizes per frame)
+// from TWiLight Menu++ launchDots.cpp, matched to the real DSi
+
+function dropOffset(frames: number) {
+  // replay the physics frame by frame (cheap: at most ~60 steps)
+  let y = DROP.y0;
+  let v = DROP.v0;
+  let bounces = 0;
+  for (let f = 0; f < frames && bounces < 3; f++) {
+    v += DROP.g;
+    if (y + v >= 0) {
+      y = 0;
+      v *= -DROP.e;
+      bounces++;
+    } else y += v;
+  }
+  return bounces >= 3 ? 0 : Math.floor(y);
+}
+
+function hsFrame(t: number) {
+  // t = seconds since the prompt started looping
+  const loop = HS_DUR.slice(1).reduce((a, b) => a + b, 0);
+  let r = t % loop;
+  for (let i = 1; i < HS_DUR.length; i++) {
+    if (r < HS_DUR[i]) return i;
+    r -= HS_DUR[i];
+  }
+  return HS_DUR.length - 1;
+}
+
+const easeOutBack = (x: number) => {
+  const c1 = 1.70158;
+  const c3 = c1 + 1;
+  return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2);
+};
+const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
+
+const CARTS: Record<CartId, { title: string; text: string; by?: string }> = {
+  r4: {
+    title: "Everything I've Ever Made",
+    by: "R4",
+    text: "Everything I've made. Hackathons, apps, builds: Unseen Steps, Wise LifeSwitch, LinerNotes, the fairy wand...",
+  },
+  anulog: {
+    title: "anulog",
+    by: "anusha",
+    text: "Music + movement. The suit, my visualisers, the rhythm engine.",
+  },
+  brain: {
+    title: "Brain Training",
+    by: "anusha",
+    text: "Read letters through simulated phosphenes, then read the paper.",
+  },
+  secret: {
+    title: "100m",
+    by: "???",
+    text: "Slide left and right as fast as you can.",
+  },
+};
+
+const APPS: { id: string; title: string; text: string; by?: string }[] = [
+  { id: "cart", title: "", text: "" },
+  {
+    id: "camera",
+    title: "Camera",
+    by: "anusha",
+    text: "Photobooth + album: my photos, gigs, KCL Robotics media.",
+  },
+  {
+    id: "pictochat",
+    title: "PictoChat",
+    by: "anusha",
+    text: "Guestbook. Leave a doodle, a photo or a note.",
+  },
+  {
+    id: "flipnote",
+    title: "Flipnote",
+    by: "anusha",
+    text: "Build logs, played as flipbooks.",
+  },
+  {
+    id: "browser",
+    title: "Notes",
+    by: "anusha",
+    text: "My writing. Opens like the DSi Browser; full posts live on Substack.",
+  },
+  {
+    id: "settings",
+    title: "System Settings",
+    by: "anusha",
+    text: "About, CV, contact. Credits: menu theme + font from TWiLight Menu++ (GPL-3), sounds via The Sounds Resource.",
+  },
+];
+
+// mock-up posts (placeholders until the real ones go up)
+const POSTS = [
+  {
+    title: "Becoming the soul in the machine",
+    date: "Dec 2026",
+    blurb: "The essay from my CreaTech application.",
+    body: "Placeholder: this is where the CreaTech essay goes. On the real site this page shows the start of the post, and the button underneath opens the full version on Substack.",
+    url: "https://substack.com",
+  },
+  {
+    title: "Visuals controlled by my muscles",
+    date: "Nov 2026",
+    blurb: "How the EMG suit drives the visualisers.",
+    body: "Placeholder: build write-up for the suit and the visualisers.",
+    url: "https://substack.com",
+  },
+  {
+    title: "Stress-testing bionic eye encoders",
+    date: "Dec 2026",
+    blurb: "What the phosphene paper found, simply.",
+    body: "Placeholder: plain-English version of the paper.",
+    url: "https://substack.com",
+  },
+  {
+    title: "Building this website",
+    date: "Jan 2027",
+    blurb: "A wine-red DSi XL, rebuilt in a browser.",
+    body: "Placeholder: how this site was made.",
+    url: "https://substack.com",
+  },
+];
+
+// my DSi camera photos (public/album/000-292.jpg, brightened + sized to the frame window)
+const ALBUM_COUNT = 293;
+const albumCache = new Map<number, HTMLImageElement>();
+function albumPhoto(i: number) {
+  let img = albumCache.get(i);
+  if (!img) {
+    img = new Image();
+    img.src = `/album/${String(i).padStart(3, "0")}.jpg`;
+    albumCache.set(i, img);
+  }
+  return img.complete && img.naturalWidth ? img : null;
+}
+
+const textCache = new Map<string, HTMLCanvasElement>();
+
+function textSprite(str: string, color: string, size: FontSize = "large") {
+  const key = `${str}|${color}|${size}`;
+  const hit = textCache.get(key);
+  if (hit) return hit;
+  if (hasDsiFont(size)) {
+    // real DSi-style glyphs with their 2-bit anti-aliasing
+    const c = renderDsi(str, size, color);
+    textCache.set(key, c);
+    return c;
+  }
+  const m = document.createElement("canvas").getContext("2d")!;
+  m.font = "16px NDS12";
+  const w = Math.max(1, Math.ceil(m.measureText(str).width) + 2);
+  const c = document.createElement("canvas");
+  c.width = w;
+  c.height = 18;
+  const ctx = c.getContext("2d")!;
+  ctx.font = "16px NDS12";
+  ctx.textBaseline = "top";
+  ctx.fillStyle = color;
+  ctx.fillText(str, 0, 1);
+  // hard pixel edges: no anti-aliasing on a 256x192 screen
+  const img = ctx.getImageData(0, 0, w, 18);
+  for (let i = 3; i < img.data.length; i += 4)
+    img.data[i] = img.data[i] > 110 ? 255 : 0;
+  ctx.putImageData(img, 0, 0);
+  textCache.set(key, c);
+  return c;
+}
+
+function textWidth(str: string, size: FontSize = "large") {
+  return hasDsiFont(size)
+    ? measureDsi(str, size)
+    : textSprite(str, "#000").width - 2;
+}
+
+function wrap(str: string, maxW: number) {
+  const words = str.split(" ");
+  const lines: string[] = [];
+  let line = "";
+  for (const w of words) {
+    const next = line ? `${line} ${w}` : w;
+    if (textWidth(next) > maxW && line) {
+      lines.push(line);
+      line = w;
+    } else line = next;
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+
+function box(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  fill: string,
+  edge: string,
+) {
+  // 1px rounded corners, DSi panel style
+  ctx.fillStyle = edge;
+  ctx.fillRect(x + 1, y, w - 2, h);
+  ctx.fillRect(x, y + 1, w, h - 2);
+  ctx.fillStyle = fill;
+  ctx.fillRect(x + 1, y + 1, w - 2, h - 2);
+}
+
+export class ScreenUI {
+  top: HTMLCanvasElement;
+  bottom: HTMLCanvasElement;
+  mode: Mode = "off";
+  t = 0;
+  sel = 0;
+  scroll = 0;
+  cart: CartId = "r4";
+  openApp = 0;
+  photo = Math.floor(Math.random() * ALBUM_COUNT);
+  photoT = 0;
+  onSound: (s: SoundName) => void = () => {};
+  onMusic: (track: string | null) => void = () => {};
+  private bootSounded = false;
+  private dropPattern = DROP_PATTERNS[2];
+  private browserView: "home" | "index" | "post" = "home";
+  private moving = false;
+  private landT = 99; // seconds since the selection last landed
+  private post = 0;
+
+  constructor() {
+    this.top = document.createElement("canvas");
+    this.bottom = document.createElement("canvas");
+    for (const c of [this.top, this.bottom]) {
+      c.width = W;
+      c.height = H;
+    }
+    document.fonts?.load("16px NDS12").then(() => textCache.clear());
+    loadDsiFonts(() => textCache.clear());
+    loadSprites();
+  }
+
+  powerOn() {
+    this.mode = "boot";
+    this.t = 0;
+    this.bootSounded = false;
+  }
+
+  skipToMenu() {
+    this.go("menu");
+    this.t = 10; // no entry animation
+  }
+
+  setCart(id: CartId) {
+    this.cart = id;
+  }
+
+  private go(mode: Mode) {
+    this.mode = mode;
+    this.t = 0;
+    // background music follows the screen, like the real thing
+    if (mode === "menu") this.onMusic("menu");
+    else if (mode === "app") {
+      const id = APPS[this.openApp].id;
+      this.onMusic(
+        id === "camera" ? "camera-menu" : id === "settings" ? "settings" : id === "flipnote" ? "flipnote-intro>flipnote-theme" : null,
+      );
+    } else this.onMusic(null);
+  }
+
+  // x, y in bottom-screen pixels
+  tap(x: number, y: number) {
+    if (this.mode === "boot") {
+      if (this.t > LOGO_END) {
+        this.onSound("decide");
+        this.go("exit");
+      }
+    } else if (this.mode === "menu") {
+      if (y > 166) {
+        // arrow buttons on the scroll bar
+        if (x < 32) this.key("left");
+        else if (x > 224) this.key("right");
+        return;
+      }
+      const centre = 128 + (this.sel - this.scroll) * SPACING;
+      const hit = Math.round(this.sel + (x - centre) / SPACING);
+      if (y > 81 && y < 161 && hit >= 0 && hit < APPS.length) {
+        if (hit === this.sel) this.key("a");
+        else {
+          this.sel = hit;
+          this.moving = true;
+          this.onSound("move");
+        }
+      }
+    } else if (this.mode === "app") {
+      if (APPS[this.openApp].id === "browser") return this.tapBrowser(x, y);
+      if (y > 140) this.key("b");
+    }
+  }
+
+  key(k: "left" | "right" | "a" | "b") {
+    if (this.mode === "boot" && k === "a") return this.tap(0, 0);
+    if (this.mode === "menu") {
+      if (k === "left" || k === "right") {
+        const next = this.sel + (k === "left" ? -1 : 1);
+        if (next < 0 || next >= APPS.length) this.onSound("scrollEnd");
+        else {
+          this.sel = next;
+          this.moving = true;
+          this.onSound("move");
+        }
+      } else if (k === "a") {
+        this.openApp = this.sel;
+        this.browserView = "home";
+        this.onSound("select");
+        this.go("launch");
+      }
+    } else if (this.mode === "app" && k === "b") {
+      this.onSound("back");
+      this.go("menu");
+    }
+  }
+
+  update(dt: number) {
+    this.t += dt;
+    this.scroll += (this.sel - this.scroll) * Math.min(1, dt * 14);
+    this.landT += dt;
+    if (this.moving && Math.abs(this.scroll - this.sel) < 0.03) {
+      // landed: START frame pops back in with the frame sound (TWiLight: stop sound + zoom 0,1,2,1,0)
+      this.moving = false;
+      this.scroll = this.sel;
+      this.landT = 0;
+      this.onSound("startFrame");
+    }
+    this.photoT += dt;
+    if (this.photoT > 4) {
+      this.photoT = 0;
+      this.photo = (this.photo + 1) % ALBUM_COUNT;
+      albumPhoto((this.photo + 1) % ALBUM_COUNT); // preload the next one
+    }
+    if (this.mode === "boot") {
+      // the jingle and the logo animation start together (the "i" lands on the twinkle)
+      if (!this.bootSounded && this.t >= BOOT_SOUND_AT) {
+        this.bootSounded = true;
+        this.onSound("boot");
+      }
+    }
+    if (this.mode === "exit" && this.t > EXIT_FADE) {
+      this.dropPattern = DROP_PATTERNS[Math.floor(Math.random() * DROP_PATTERNS.length)];
+      this.go("menu");
+    }
+    if (this.mode === "launch" && this.t > LAUNCH + LAUNCH_FADE) this.go("app");
+    this.draw();
+  }
+
+  private draw() {
+    const top = this.top.getContext("2d")!;
+    const bot = this.bottom.getContext("2d")!;
+    top.imageSmoothingEnabled = false;
+    bot.imageSmoothingEnabled = false;
+    switch (this.mode) {
+      case "off":
+        top.fillStyle = bot.fillStyle = "#000";
+        top.fillRect(0, 0, W, H);
+        bot.fillRect(0, 0, W, H);
+        break;
+      case "boot":
+        this.drawBoot(top, bot);
+        break;
+      case "exit": {
+        // the boot screens fade to white, then hold
+        this.drawBoot(top, bot, true);
+        const a = clamp01(this.t / EXIT_FADE);
+        top.fillStyle = bot.fillStyle = `rgba(248,248,248,${a})`;
+        top.fillRect(0, 0, W, H);
+        bot.fillRect(0, 0, W, H);
+        break;
+      }
+      case "launch": {
+        const f = Math.floor(this.t * FPS);
+        this.drawMenuTop(top);
+        this.drawMenuBottom(bot, Math.min(f, 40) * 5);
+        const dots = sprites.launchDot;
+        if (dots && f < 36)
+          for (let i = 0; i < 12; i++) {
+            const size = LAUNCH_DOTS_SIZE[f]?.[i];
+            if (!size) continue;
+            bot.drawImage(dots, 0, size * 16, 16, 16, LAUNCH_DOTS_XY[f][i][0], LAUNCH_DOTS_XY[f][i][1], 16, 16);
+          }
+        const a = clamp01((this.t - LAUNCH * 0.5) / LAUNCH_FADE);
+        top.fillStyle = bot.fillStyle = `rgba(248,248,248,${a})`;
+        top.fillRect(0, 0, W, H);
+        bot.fillRect(0, 0, W, H);
+        break;
+      }
+      case "menu":
+        this.drawMenuTop(top);
+        this.drawMenuBottom(bot);
+        if (this.t < MENU_FADE) {
+          // fade in from white
+          top.fillStyle = bot.fillStyle = `rgba(255,255,255,${1 - this.t / MENU_FADE})`;
+          top.fillRect(0, 0, W, H);
+          bot.fillRect(0, 0, W, H);
+        }
+        break;
+      case "app":
+        this.drawApp(top, bot);
+        break;
+    }
+  }
+
+  private text(
+    ctx: CanvasRenderingContext2D,
+    str: string,
+    x: number,
+    y: number,
+    color: string,
+    align: "left" | "center" | "right" = "left",
+    size: FontSize = "large",
+  ) {
+    const s = textSprite(str, color, size);
+    const w = hasDsiFont(size) ? s.width : s.width - 2;
+    const ox =
+      align === "center"
+        ? Math.round(x - w / 2)
+        : align === "right"
+          ? x - w
+          : x;
+    ctx.drawImage(s, ox, y);
+  }
+
+  private drawBoot(top: CanvasRenderingContext2D, bot: CanvasRenderingContext2D, settled = false) {
+    const t = settled ? 99 : this.t;
+    // top: boot logo animation (111 frames at 50 fps) + the Nintendo logo at (67,142), as on the console
+    top.fillStyle = "#ffffff";
+    top.fillRect(0, 0, W, H);
+    const f = Math.min(110, Math.floor(t / 0.02));
+    const sheet = sprites.bootSheet;
+    if (sheet) top.drawImage(sheet, (f % 8) * W, Math.floor(f / 8) * H, W, H, 0, 0, W, H);
+    if (sprites.nintendoPx) {
+      top.globalAlpha = clamp01(t / 0.4);
+      top.drawImage(sprites.nintendoPx, 67, 142);
+      top.globalAlpha = 1;
+    }
+    // bottom: the health and safety screen (frame 0 until the logo lands, then the prompt pulses)
+    bot.fillStyle = "#ffffff";
+    bot.fillRect(0, 0, W, H);
+    const hs = sprites.hsSheet;
+    if (hs) {
+      const hf = t < LOGO_END ? 0 : hsFrame(t - LOGO_END);
+      bot.globalAlpha = clamp01(t / 0.3);
+      bot.drawImage(hs, (hf % 8) * W, Math.floor(hf / 8) * H, W, H, 0, 0, W, H);
+      bot.globalAlpha = 1;
+    }
+  }
+
+  private drawMenuTop(ctx: CanvasRenderingContext2D) {
+    // entry: the framed photo drops in from above with a small overshoot, then the status row appears
+    const tm = this.mode === "menu" ? this.t : 99;
+    const drop = clamp01((tm - PHOTO_IN) / 0.3);
+    const dy = Math.round(-200 * (1 - easeOutBack(drop)));
+    const statusA = clamp01((tm - PHOTO_IN - 0.15) / 0.15);
+    ctx.fillStyle = "#f8f8f8";
+    ctx.fillRect(0, 0, W, H);
+    ctx.save();
+    ctx.translate(0, dy);
+    // photo from the album sits in the frame's window (24,24)-(232,180)
+    const ph = albumPhoto(this.photo);
+    ctx.fillStyle = "#d9dadd";
+    ctx.fillRect(24, 24, 208, 156);
+    if (ph) ctx.drawImage(ph, 24, 24, 208, 156);
+    if (this.photoT < 0.12) {
+      ctx.fillStyle = `rgba(255,255,255,${1 - this.photoT / 0.12})`;
+      ctx.fillRect(24, 24, 208, 156);
+    }
+    if (sprites.top) ctx.drawImage(sprites.top, 0, 0);
+    else {
+      ctx.fillStyle = "#fbfbfb";
+      ctx.fillRect(0, 0, W, 24);
+    }
+    ctx.restore();
+    if (dy < -150) {
+      // photo still above the screen: only the plain background shows
+      ctx.fillStyle = "#f8f8f8";
+      ctx.fillRect(0, 0, W, H);
+    }
+    ctx.globalAlpha = statusA;
+    // status row: volume, name in profile pink, date + time, battery
+    frame(ctx, "volume", 16, 0, 4, 5);
+    this.text(ctx, "Anusha", 22, 2, "#f0388c");
+    const d = new Date();
+    const date = d.toLocaleDateString("en-GB", {
+      day: "2-digit",
+      month: "2-digit",
+    });
+    const hh = String(d.getHours()).padStart(2, "0");
+    const mm = String(d.getMinutes()).padStart(2, "0");
+    this.text(
+      ctx,
+      `${date} ${hh}${d.getSeconds() % 2 ? ":" : " "}${mm}`,
+      230,
+      2,
+      "#3b3b42",
+      "right",
+    );
+    frame(ctx, "battery", 16, 0, 235, 5);
+    // L / R camera tabs
+    this.text(ctx, "L Camera", 6, 176, "#5a5d66");
+    this.text(ctx, "Camera R", 250, 176, "#5a5d66", "right");
+    ctx.globalAlpha = 1;
+  }
+
+  private drawMenuBottom(ctx: CanvasRenderingContext2D, launchLift = 0) {
+    const launching = launchLift > 0;
+    // entry: "Nintendo DSi Menu" in grey while the icons drop in, then the bubble + START frame fade in
+    const bubbleA = clamp01((this.t - BUBBLE_IN) / 0.12);
+    if (sprites.bottomPlain) ctx.drawImage(sprites.bottomPlain, 0, 0);
+    else {
+      ctx.fillStyle = "#f6f6f6";
+      ctx.fillRect(0, 0, W, H);
+    }
+    if (bubbleA < 1) {
+      ctx.globalAlpha = clamp01((this.t - 0.1) / 0.3) * (1 - bubbleA);
+      this.text(ctx, "Nintendo DSi Menu", 128, 30, "#b4b6bb", "center");
+      ctx.globalAlpha = 1;
+    }
+    ctx.globalAlpha = bubbleA;
+    if (sprites.bottom) ctx.drawImage(sprites.bottom, 0, 0);
+    // bubble: title lines + publisher, centred in the bubble (y 6..72)
+    const cur = this.appTitle(this.sel);
+    const lines = [...wrap(cur.title, 228), ...(cur.by ? [cur.by] : [])].slice(
+      0,
+      3,
+    );
+    const y0 = Math.round(40 - lines.length * 8);
+    lines.forEach((l, i) =>
+      this.text(ctx, l, 128, y0 + i * 16, "#3a3a3f", "center"),
+    );
+    ctx.globalAlpha = 1;
+
+    // icon boxes, 64px apart; on entry each drops in from above, nearest the selection first
+    for (let i = 0; i < APPS.length; i++) {
+      const cx = Math.round(128 + (i - this.scroll) * SPACING);
+      if (cx < -40 || cx > W + 40) continue;
+      // drop-in physics after the fade from white; only the 5 visible slots animate
+      const slot = i - this.sel + 2;
+      const delay = slot >= 0 && slot < 5 ? this.dropPattern[slot] : 0;
+      const frames = Math.floor((this.mode === "menu" ? this.t - MENU_FADE : 99) * FPS) - delay;
+      if (frames < 0) continue;
+      const lift = dropOffset(frames) - (launching && i === this.sel ? launchLift : 0);
+      ctx.save();
+      ctx.translate(0, lift);
+      this.drawIconBox(ctx, i, cx);
+      ctx.restore();
+    }
+    // selection: pink START border (left half + mirrored right half) and START text
+    if (!this.moving && bubbleA > 0 && !launching) {
+      ctx.globalAlpha = bubbleA;
+      const zf = [0, 1, 2, 1, 0][Math.min(4, Math.floor(this.landT * FPS))];
+      frame(ctx, "startBorder", 80, zf, 96, 81);
+      frame(ctx, "startBorder", 80, zf, 128, 81, true);
+      frame(ctx, "startText", 16, 1, 96, 143);
+      ctx.globalAlpha = 1;
+    }
+
+    // scroll bar from the real menu, with the window showing where you are
+    if (sprites.scrollbar) ctx.drawImage(sprites.scrollbar, 0, 170);
+    const wx = Math.round(
+      22 + (this.scroll / (APPS.length - 1)) * (256 - 44 - 29),
+    );
+    if (sprites.scrollWindow) ctx.drawImage(sprites.scrollWindow, wx, 170);
+  }
+
+  private drawIconBox(ctx: CanvasRenderingContext2D, i: number, cx: number) {
+    const id = this.appIcon(i);
+    if (APPS[i].id === "cart" && sprites.cardInserted) {
+      // the Game Card slot: dark card frame with the card's icon inside
+      ctx.drawImage(sprites.cardInserted, cx - 24, 86);
+      drawIcon(ctx, id, cx - 16, 93);
+      return;
+    }
+    // System Settings has its own dark box with the wrench (second frame of the sheet)
+    if (id === "settings" && frame(ctx, "settings", 64, 1, cx - 32, 85)) return;
+    if (!frame(ctx, "box", 64, 0, cx - 32, 85))
+      box(ctx, cx - 24, 89, 48, 48, "#ffffff", "#b9bdc6");
+    // real menu icons: Flipnote animates through its frames like on the console
+    if (id === "flipnote" && sprites.iconFlipnote) {
+      const fr = i === this.sel && !this.moving ? Math.floor(performance.now() / 180) % 7 : 0;
+      ctx.drawImage(sprites.iconFlipnote, 1 + fr * 33, 1, 32, 32, cx - 16, 97, 32, 32);
+      return;
+    }
+    if (id === "camera" && sprites.iconCamera) return void ctx.drawImage(sprites.iconCamera, cx - 16, 97);
+    if (id === "pictochat" && sprites.iconPictochat) return void ctx.drawImage(sprites.iconPictochat, cx - 16, 97);
+    if (id === "browser" && sprites.iconBrowser) {
+      // the real Web icon, animated like on the menu
+      const fr = i === this.sel && !this.moving ? Math.floor(performance.now() / 160) % 8 : 0;
+      ctx.drawImage(sprites.iconBrowser, 1 + fr * 33, 1, 32, 32, cx - 16, 97, 32, 32);
+      return;
+    }
+    drawIcon(ctx, id, cx - 16, 97);
+  }
+
+  // ---------- Notes: my blog, dressed as the DSi Browser ----------
+  // home = the Browser's start menu (from my DSi), index = my notes page, post = one post
+
+  private tapBrowser(x: number, y: number) {
+    if (this.browserView === "home") {
+      if (y > 30 && y < 60) this.goBrowser("index");
+      else if (y > 168 && x < 128) this.key("b"); // DSi Menu
+      else if (y > 168) this.key("b"); // Close
+    } else if (this.browserView === "index") {
+      const row = Math.floor((y - 28) / 36);
+      if (y > 168) this.goBrowser("home");
+      else if (row >= 0 && row < POSTS.length) {
+        this.post = row;
+        this.goBrowser("post");
+      }
+    } else {
+      if (y > 168 && x < 128) this.goBrowser("index");
+      else if (y > 168) window.open(POSTS[this.post].url, "_blank", "noopener");
+    }
+  }
+
+  private goBrowser(v: "home" | "index" | "post") {
+    this.browserView = v;
+    this.onSound(v === "home" ? "back" : "decide");
+  }
+
+  private dsiButton(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, label: string, color: string, glyph?: (c: CanvasRenderingContext2D) => void) {
+    box(ctx, x, y, w, h, "#ffffff", "#9fb4c8");
+    ctx.fillStyle = "#e9eef3";
+    ctx.fillRect(x + 1, y + h - 5, w - 2, 4);
+    glyph?.(ctx);
+    this.text(ctx, label, x + (glyph ? 30 : w / 2), y + Math.round(h / 2) - 8, color, glyph ? "left" : "center");
+  }
+
+  private browserTabs(ctx: CanvasRenderingContext2D, left: string, right: string) {
+    ctx.fillStyle = "#c9ced6";
+    ctx.fillRect(0, 168, W, 24);
+    box(ctx, 4, 171, 120, 19, "#bfe3f7", "#6aa8d0");
+    this.text(ctx, left, 64, 172, "#1f6fa8", "center", "small");
+    box(ctx, 132, 171, 120, 19, "#eef0f3", "#aab0b8");
+    this.text(ctx, right, 192, 172, "#6b7078", "center", "small");
+  }
+
+  private drawBrowser(top: CanvasRenderingContext2D, bot: CanvasRenderingContext2D) {
+    top.fillStyle = "#f1f3f6";
+    top.fillRect(0, 0, W, H);
+    bot.fillStyle = "#e6e9ee";
+    bot.fillRect(0, 0, W, H);
+
+    if (this.browserView === "home") {
+      // top: the Browser's help panel
+      box(top, 10, 10, 236, 172, "#f7f8fa", "#b8c0c9");
+      top.fillStyle = "#2f8fdc";
+      top.beginPath();
+      top.moveTo(128, 30);
+      top.lineTo(146, 48);
+      top.lineTo(110, 48);
+      top.fill();
+      top.fillRect(114, 48, 28, 18);
+      top.fillStyle = "#fff";
+      top.fillRect(124, 53, 8, 7);
+      ["These are my notes: essays,", "build write-ups and things", "I'm thinking about.", "", "Tap Start Page to read."].forEach((l, i) =>
+        this.text(top, l, 128, 80 + i * 17, "#2b2b33", "center", "small"),
+      );
+      // bottom: start menu buttons
+      this.dsiButton(bot, 8, 30, 240, 28, "Start Page", "#2b2b33", (c) => {
+        c.fillStyle = "#2f8fdc";
+        c.fillRect(16, 40, 10, 9);
+        c.beginPath();
+        c.moveTo(21, 34);
+        c.lineTo(28, 41);
+        c.lineTo(14, 41);
+        c.fill();
+      });
+      this.dsiButton(bot, 8, 64, 240, 28, "Read on Substack", "#3a9a3a", (c) => {
+        c.fillStyle = "#3a9a3a";
+        c.fillRect(15, 72, 12, 2);
+        c.fillRect(15, 77, 12, 2);
+        c.fillRect(15, 82, 12, 6);
+      });
+      this.dsiButton(bot, 8, 98, 240, 28, "Favourites", "#e06a2a", (c) => {
+        c.fillStyle = "#f2a22a";
+        c.beginPath();
+        for (let k = 0; k < 10; k++) {
+          const r = k % 2 ? 4 : 9;
+          const a = -Math.PI / 2 + (k * Math.PI) / 5;
+          c.lineTo(21 + r * Math.cos(a), 112 + r * Math.sin(a));
+        }
+        c.fill();
+      });
+      this.dsiButton(bot, 8, 132, 76, 26, "Help", "#1f6fa8");
+      this.dsiButton(bot, 90, 132, 76, 26, "About", "#1f6fa8");
+      this.dsiButton(bot, 172, 132, 76, 26, "History", "#1f6fa8");
+      this.browserTabs(bot, "DSi Menu", "Close");
+      return;
+    }
+
+    // a small "web page" on the top screen
+    top.fillStyle = "#ffffff";
+    top.fillRect(0, 14, W, H - 14);
+    top.fillStyle = "#3c3f45";
+    top.fillRect(0, 0, W, 14);
+    this.text(top, this.browserView === "post" ? "notes.anushaisawesome.com/post" : "notes.anushaisawesome.com", 4, -1, "#e6e6e6", "left", "small");
+
+    if (this.browserView === "index") {
+      top.fillStyle = "#7a1029";
+      top.fillRect(0, 14, W, 30);
+      this.text(top, "anusha's notes", 10, 21, "#ffffff");
+      POSTS.forEach((p, i) => {
+        const y = 50 + i * 34;
+        this.text(top, p.title, 10, y, i === 0 ? "#7a1029" : "#1d1d22", "left", "small");
+        this.text(top, `${p.date} · ${p.blurb}`, 10, y + 14, "#8a8f99", "left", "small");
+      });
+      // bottom: one button per post
+      POSTS.forEach((p, i) => this.dsiButton(bot, 8, 30 + i * 36, 240, 30, p.title, "#2b2b33"));
+      this.text(bot, "Pick a note", 128, 6, "#5a5f68", "center", "small");
+      this.browserTabs(bot, "Back", "Close");
+      return;
+    }
+
+    // post
+    const p = POSTS[this.post];
+    this.text(top, p.title, 10, 20, "#7a1029");
+    this.text(top, p.date, 10, 38, "#8a8f99", "left", "small");
+    wrap(p.body, 236).forEach((l, i) => this.text(top, l, 10, 56 + i * 14, "#1d1d22", "left", "small"));
+    this.text(bot, "Scroll with the stylus", 128, 40, "#5a5f68", "center", "small");
+    box(bot, 48, 64, 160, 70, "#ffffff", "#b8c0c9");
+    bot.fillStyle = "#d7dde4";
+    bot.fillRect(56, 72, 144, 54);
+    bot.fillStyle = "#7a1029";
+    bot.fillRect(56, 72, 144, 18);
+    this.text(bot, "you are here", 128, 108, "#5a5f68", "center", "small");
+    this.browserTabs(bot, "All notes", "Read on Substack");
+  }
+
+  private appTitle(i: number): { title: string; text: string; by?: string } {
+    const a = APPS[i];
+    return a.id === "cart" ? CARTS[this.cart] : a;
+  }
+
+  private appIcon(i: number) {
+    return APPS[i].id === "cart" ? this.cart : APPS[i].id;
+  }
+
+  private drawApp(
+    top: CanvasRenderingContext2D,
+    bot: CanvasRenderingContext2D,
+  ) {
+    if (APPS[this.openApp].id === "browser") this.drawBrowser(top, bot);
+    else this.drawPlaceholderApp(top, bot);
+    if (this.t < 0.3) {
+      top.fillStyle = bot.fillStyle = `rgba(255,255,255,${1 - this.t / 0.3})`;
+      top.fillRect(0, 0, W, H);
+      bot.fillRect(0, 0, W, H);
+    }
+  }
+
+  private drawPlaceholderApp(top: CanvasRenderingContext2D, bot: CanvasRenderingContext2D) {
+    const a = this.appTitle(this.openApp);
+    top.fillStyle = "#ffffff";
+    top.fillRect(0, 0, W, H);
+    top.fillStyle = "#7a1029";
+    top.fillRect(0, 0, W, 22);
+    this.text(top, a.title, 128, 3, "#ffffff", "center");
+    drawIcon(top, this.appIcon(this.openApp), 112, 34);
+    wrap(a.text, 232).forEach((l, i) =>
+      this.text(top, l, 128, 76 + i * 18, "#3b3b42", "center"),
+    );
+
+    bot.fillStyle = "#f2f3f6";
+    bot.fillRect(0, 0, W, H);
+    this.text(bot, "coming soon", 128, 70, "#8a8f99", "center");
+    box(bot, 88, 152, 80, 24, "#ffffff", "#aeb3bd");
+    this.text(bot, "Back", 128, 156, "#2b2b33", "center");
+  }
+}

@@ -1,0 +1,188 @@
+// Placeholder 16x16 pixel icons, drawn at 2x so they sit in a 32x32 DSi icon slot.
+// Swap for real 32x32 pixel art later: drop PNGs in public/icons/<id>.png.
+
+type Icon = { pal: Record<string, string>; rows: string[] };
+
+export const ICONS: Record<string, Icon> = {
+  r4: {
+    pal: { k: "#2b2b30", g: "#8d8f99", w: "#f1f1f4", y: "#e8c33a" },
+    rows: [
+      "................",
+      "..kkkkkkkkkkk...",
+      "..kgggggggggk...",
+      "..kgwwwwwwwgkk..",
+      "..kgwkkwkwwgkk..",
+      "..kgwkwkkwwgk...",
+      "..kgwkkwkkkgk...",
+      "..kgwkwkwkwgk...",
+      "..kgwwwwwwwgk...",
+      "..kgggggggggk...",
+      "..kgyyyyyyygk...",
+      "..kgyyyyyyygk...",
+      "..kgggggggggk...",
+      "..kgkgkgkgkgk...",
+      "..kkkkkkkkkkk...",
+      "................",
+    ],
+  },
+  anulog: {
+    pal: { k: "#0e0d12", r: "#e0263c", b: "#2f6bff", w: "#f4f0ff" },
+    rows: [
+      "................",
+      ".kkkkkkkkkkkkkk.",
+      ".kkkkkkkkkkkkkk.",
+      ".kkkkkkkkkkkkkk.",
+      ".kkkkkkkkkkbkkk.",
+      ".kkkrkkkkkkbkkk.",
+      ".kkkrkkkkkbbkkk.",
+      ".kkrrkkwkkbkbkk.",
+      ".rrkkrkwkbkkkbb.",
+      ".kkkkrwkwbkkkkk.",
+      ".kkkkkrkkkkkkkk.",
+      ".kkkkkrkkkkkkkk.",
+      ".kkkkkkkkkkkkkk.",
+      ".kkkkkkkkkkkkkk.",
+      ".kkkkkkkkkkkkkk.",
+      "................",
+    ],
+  },
+  brain: {
+    pal: { p: "#f29ab4", d: "#c95a7c", w: "#ffffff", k: "#3a2a30" },
+    rows: [
+      "................",
+      "................",
+      ".....pppppp.....",
+      "...pppdppppdp...",
+      "..ppdpppdppppp..",
+      "..pdppppppdpdp..",
+      ".ppppdppdpppppp.",
+      ".pdpppppppppdpp.",
+      ".ppppdpppdppppp.",
+      "..pppppdppppdp..",
+      "..ppdppppppppp..",
+      "...pppppddppp...",
+      ".....pp..pp.....",
+      "......dd.dd.....",
+      "................",
+      "................",
+    ],
+  },
+  camera: {
+    pal: { k: "#26262b", g: "#a7aab3", l: "#d9dbe2", b: "#3b6fd1", w: "#ffffff" },
+    rows: [
+      "................",
+      "................",
+      ".....kkkkk......",
+      "..kkkgggggkkkk..",
+      ".kllllllllllllk.",
+      ".klkkkkkllllglk.",
+      ".klkkbbkkllllk..",
+      ".klkbwbbkklllk..",
+      ".klkbbbbkklllk..",
+      ".klkkbbkklllllk.",
+      ".kllkkkkllllllk.",
+      ".kllllllllllllk.",
+      "..kkkkkkkkkkkk..",
+      "................",
+      "................",
+      "................",
+    ],
+  },
+  pictochat: {
+    pal: { k: "#2c2f3a", w: "#ffffff", b: "#5fb2f0", d: "#2f7fc4" },
+    rows: [
+      "................",
+      "..kkkkkkkkkkk...",
+      ".kwwwwwwwwwwwk..",
+      ".kwbbwbbbwbbwk..",
+      ".kwwwwwwwwwwwk..",
+      ".kwbbbbwbbbbwk..",
+      ".kwwwwwwwwwwwk..",
+      "..kkkkwkkkkkk...",
+      "......kwk.......",
+      ".......kkkkkkkk.",
+      "......kdddddddk.",
+      "......kdwwddwdk.",
+      "......kdddddddk.",
+      ".......kkkkdkk..",
+      "..........kk....",
+      "................",
+    ],
+  },
+  flipnote: {
+    pal: { o: "#f08a1c", d: "#b85f08", w: "#ffffff", k: "#2a1a0a" },
+    rows: [
+      "................",
+      "................",
+      "...oo......oo...",
+      "..owko....owko..",
+      "..oooooooooooo..",
+      ".oooooooooooooo.",
+      ".ooddoooooooddo.",
+      ".oooodddddddooo.",
+      "..oooooooooooo..",
+      "...oooooooooo...",
+      "..oo.oooooo.oo..",
+      ".oo..oo..oo..oo.",
+      "................",
+      "................",
+      "................",
+      "................",
+    ],
+  },
+  settings: {
+    pal: { k: "#2a2a2e", g: "#b9bcc4", d: "#6d717b" },
+    rows: [
+      "................",
+      "..........kkk...",
+      ".........kgggk..",
+      "........kgg.kk..",
+      "........kgg.....",
+      ".......kggk.....",
+      "......kggk......",
+      ".....kggk.......",
+      "....kggk........",
+      "...kggk.........",
+      "..kggk..........",
+      ".kdgk...........",
+      ".kdk............",
+      "..k.............",
+      "................",
+      "................",
+    ],
+  },
+  secret: {
+    pal: { y: "#f2c230", d: "#b8860b", r: "#d22b3a", b: "#2f5fd0", w: "#fff7d6" },
+    rows: [
+      "................",
+      "....rr....bb....",
+      ".....rr..bb.....",
+      "......rrbb......",
+      ".......rb.......",
+      "......yyyy......",
+      ".....yywwyy.....",
+      "....yywyyyyy....",
+      "....yyyyyyyd....",
+      "....yyyyyydd....",
+      ".....yyyddd.....",
+      "......dddd......",
+      "................",
+      "................",
+      "................",
+      "................",
+    ],
+  },
+};
+
+export function drawIcon(ctx: CanvasRenderingContext2D, id: string, x: number, y: number, scale = 2) {
+  const icon = ICONS[id];
+  if (!icon) return;
+  icon.rows.forEach((row, r) => {
+    for (let c = 0; c < row.length; c++) {
+      const col = icon.pal[row[c]];
+      if (!col) continue;
+      ctx.fillStyle = col;
+      ctx.fillRect(x + c * scale, y + r * scale, scale, scale);
+    }
+  });
+}

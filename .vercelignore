@@ -1,0 +1,3 @@
+# the CLI uploads gitignored files (that's how the assets get deployed), but not the raw stuff
+/assets-raw
+/reference

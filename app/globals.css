@@ -1,0 +1,71 @@
+@font-face {
+  font-family: "NDS12";
+  src: url("/fonts/nds12/NDS12.woff") format("woff"),
+    url("/fonts/nds12/NDS12.ttf") format("truetype");
+  font-display: block;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  height: 100%;
+  overflow: hidden;
+  background: #0c0a0f;
+  color: #f3eef6;
+  font-family: "NDS12", ui-monospace, monospace;
+  -webkit-font-smoothing: none;
+}
+
+.stage {
+  position: fixed;
+  inset: 0;
+}
+
+.overlay {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+
+.power {
+  pointer-events: auto;
+  font: inherit;
+  font-size: 32px;
+  color: #f3eef6;
+  background: none;
+  border: 2px solid #f3eef6;
+  padding: 12px 28px;
+  cursor: pointer;
+  letter-spacing: 1px;
+  animation: pulse 1.6s ease-in-out infinite;
+}
+
+.power:hover {
+  background: #f3eef6;
+  color: #0c0a0f;
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.55;
+  }
+}
+
+.hint {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 16px;
+  text-align: center;
+  font-size: 16px;
+  opacity: 0.5;
+  pointer-events: none;
+  padding: 0 16px;
+}

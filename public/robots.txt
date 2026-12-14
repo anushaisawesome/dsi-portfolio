@@ -1,0 +1,3 @@
+# not launched yet: remove at launch
+User-agent: *
+Disallow: /
