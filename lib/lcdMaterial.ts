@@ -43,7 +43,9 @@ const fragment = /* glsl */ `
   void main() {
     vec2 p = vUv * res;
     vec2 cell = fract(p);
-    vec3 col = texture2D(map, (floor(p) + 0.5) / res).rgb;
+    // sampled directly (not snapped to the 256x192 grid) so a hi-res top screen keeps its detail;
+    // the UI is drawn on the grid anyway, so it still reads as pixels
+    vec3 col = texture2D(map, vUv).rgb;
 
     // how many screen pixels one LCD pixel covers; fade fine detail out when small (no moire)
     float lcdPerScreen = max(fwidth(p.x), fwidth(p.y));

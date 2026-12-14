@@ -252,13 +252,15 @@ function textWidth(str: string, size: FontSize = "large") {
     : textSprite(str, "#000").width - 2;
 }
 
-function wrap(str: string, maxW: number) {
+export const TOP_SCALE = 4;
+
+function wrap(str: string, maxW: number, size: FontSize = "large") {
   const words = str.split(" ");
   const lines: string[] = [];
   let line = "";
   for (const w of words) {
     const next = line ? `${line} ${w}` : w;
-    if (textWidth(next) > maxW && line) {
+    if (textWidth(next, size) > maxW && line) {
       lines.push(line);
       line = w;
     } else line = next;
@@ -266,6 +268,16 @@ function wrap(str: string, maxW: number) {
   if (line) lines.push(line);
   return lines;
 }
+
+// shorten to fit, with "..."
+function fit(str: string, maxW: number, size: FontSize = "large") {
+  if (textWidth(str, size) <= maxW) return str;
+  let t = str;
+  while (t.length > 1 && textWidth(t + "...", size) > maxW) t = t.slice(0, -1);
+  return t + "...";
+}
+
+type Para = { s: string; c: string; size?: FontSize; align?: "left" | "center" };
 
 function box(
   ctx: CanvasRenderingContext2D,
@@ -316,18 +328,30 @@ export class ScreenUI {
   get wantsDrag() {
     if (this.mode !== "app") return false;
     const id = APPS[this.openApp].id;
-    return (id === "camera" && !!this.camera?.drawing) || id === "pictochat" || (id === "flipnote" && !!this.flip?.drawing);
+    return (
+      (id === "camera" && !!this.camera?.drawing) ||
+      id === "pictochat" ||
+      (id === "flipnote" && !!this.flip?.drawing) ||
+      this.topScrollMax > 0
+    );
   }
+  // long text on the top screen scrolls, like the DSi Browser: drag the bottom screen or use the d-pad
+  private topScroll = 0;
+  private topScrollMax = 0;
+  private scrollKey = "";
+  private dragY: number | null = null;
   private landT = 99; // seconds since the selection last landed
   private post = 0;
 
   constructor() {
     this.top = document.createElement("canvas");
     this.bottom = document.createElement("canvas");
-    for (const c of [this.top, this.bottom]) {
-      c.width = W;
-      c.height = H;
-    }
+    this.bottom.width = W;
+    this.bottom.height = H;
+    // the top screen is kept at 4x so video and visualisers stay sharp; the UI is still drawn on the
+    // 256x192 grid (nearest-neighbour), so menus and text look exactly as before
+    this.top.width = W * TOP_SCALE;
+    this.top.height = H * TOP_SCALE;
     document.fonts?.load("16px NDS12").then(() => textCache.clear());
     loadDsiFonts(() => textCache.clear());
     loadSprites();
@@ -454,6 +478,16 @@ export class ScreenUI {
 
   stroke(x: number, y: number, phase: "down" | "move" | "up") {
     if (!this.wantsDrag) return;
+    const id = APPS[this.openApp].id;
+    if (this.topScrollMax > 0 && id !== "pictochat" && id !== "camera" && id !== "flipnote") {
+      // dragging the touch screen scrolls the page on the top screen
+      if (phase === "down") this.dragY = y;
+      else if (phase === "move" && this.dragY !== null) {
+        this.scrollTop(this.dragY - y);
+        this.dragY = y;
+      } else this.dragY = null;
+      return;
+    }
     if (APPS[this.openApp].id === "pictochat") this.picto?.stroke(x, y, phase);
     else if (APPS[this.openApp].id === "flipnote") this.flip?.stroke(x, y, phase);
     else this.camera?.stroke(x, y, phase);
@@ -503,11 +537,59 @@ export class ScreenUI {
     const id = APPS[this.openApp].id;
     if (id === "camera" && this.camera && (b === "a" || b === "l" || b === "r")) return void this.camera.shoot();
     if (id === "sound" && this.soundApp?.button(b)) return;
+    if ((b === "up" || b === "down") && this.topScrollMax > 0) return this.scrollTop(b === "up" ? -28 : 28);
     if (id === "browser" && (b === "up" || b === "down" || b === "left" || b === "right")) return this.browserMove(b);
     if (id === "browser" && b === "a") return this.browserA();
     if (id === "settings" && (b === "up" || b === "down")) return this.settingsMove(b === "up" ? -1 : 1);
     if (id === "settings" && b === "a") return this.settingsA();
     if (b === "b" || b === "start") return this.key("b");
+  }
+
+  private scrollTop(d: number) {
+    this.topScroll = Math.max(0, Math.min(this.topScrollMax, this.topScroll + d));
+  }
+
+  // wraps paragraphs into the area y0..y1 of the top screen; scrolls when they don't fit, with a scroll bar
+  private scrollText(top: CanvasRenderingContext2D, key: string, y0: number, y1: number, paras: Para[]) {
+    if (key !== this.scrollKey) {
+      this.scrollKey = key;
+      this.topScroll = 0;
+    }
+    const rows: (Para & { y: number })[] = [];
+    let y = 0;
+    for (const p of paras) {
+      const size = p.size ?? "small";
+      const lh = size === "small" ? 14 : 17;
+      if (!p.s) {
+        y += lh / 2;
+        continue;
+      }
+      for (const l of wrap(p.s, 228, size)) {
+        rows.push({ ...p, s: l, size, y });
+        y += lh;
+      }
+    }
+    const view = y1 - y0;
+    this.topScrollMax = Math.max(0, Math.ceil(y - view + 4));
+    this.topScroll = Math.min(this.topScroll, this.topScrollMax);
+    top.save();
+    top.beginPath();
+    top.rect(0, y0, W, view);
+    top.clip();
+    for (const r of rows) {
+      const ry = y0 + r.y - this.topScroll;
+      if (ry < y0 - 20 || ry > y1) continue;
+      this.text(top, r.s, r.align === "center" ? 124 : 12, ry, r.c, r.align ?? "left", r.size);
+    }
+    top.restore();
+    if (this.topScrollMax > 0) {
+      // scroll bar on the right edge
+      top.fillStyle = "#d9dde3";
+      top.fillRect(249, y0, 4, view);
+      const th = Math.max(16, (view * view) / (view + this.topScrollMax));
+      top.fillStyle = "#f0388c";
+      top.fillRect(249, y0 + (this.topScroll / this.topScrollMax) * (view - th), 4, th);
+    }
   }
 
   // the site nav: jump straight to an app from anywhere
@@ -613,7 +695,9 @@ export class ScreenUI {
   private draw() {
     const top = this.top.getContext("2d")!;
     const bot = this.bottom.getContext("2d")!;
+    top.setTransform(TOP_SCALE, 0, 0, TOP_SCALE, 0, 0);
     top.imageSmoothingEnabled = false;
+    this.topScrollMax = 0;
     bot.imageSmoothingEnabled = false;
     switch (this.mode) {
       case "off":
@@ -785,7 +869,7 @@ export class ScreenUI {
     if (sprites.bottom) ctx.drawImage(sprites.bottom, 0, 0);
     // bubble: title lines + publisher, centred in the bubble (y 6..72)
     const cur = this.appTitle(this.sel);
-    const lines = [...wrap(cur.title, 228), ...(cur.by ? [cur.by] : [])].slice(
+    const lines = [...wrap(cur.title, 228).slice(0, 2).map((l) => fit(l, 228)), ...(cur.by ? [cur.by] : [])].slice(
       0,
       3,
     );
@@ -1025,7 +1109,7 @@ export class ScreenUI {
     }
     const st = SETTINGS[this.settingsPage];
     this.text(top, st.title, 128, 30, "#2b2b33", "center");
-    st.lines.forEach((l, i) => this.text(top, l, 128, 56 + i * 16, "#3b3b42", "center", "small"));
+    this.scrollText(top, `settings${this.settingsPage}`, 52, 188, st.lines.map((l) => ({ s: l, c: "#3b3b42", align: "center" as const })));
     this.browserTabs(bot, "Back", st.link ? "Open" : "");
   }
 
@@ -1116,18 +1200,19 @@ export class ScreenUI {
         items.forEach((pi, i) => {
           const p = POSTS[pi];
           const y = 50 + i * 34;
-          this.text(top, p.title, 10, y, "#1d1d22", "left", "small");
-          this.text(top, `${p.date} · ${p.blurb}`, 10, y + 14, "#8a8f99", "left", "small");
+          this.text(top, fit(p.title, 236, "small"), 10, y, "#1d1d22", "left", "small");
+          this.text(top, fit(`${p.date} · ${p.blurb}`, 236, "small"), 10, y + 14, "#8a8f99", "left", "small");
         });
-        items.forEach((pi, i) => this.dsiButton(bot, 8, 26 + i * 36, 240, 30, POSTS[pi].title, "#2b2b33"));
+        items.forEach((pi, i) => this.dsiButton(bot, 8, 26 + i * 36, 240, 30, fit(POSTS[pi].title, 224), "#2b2b33"));
         this.text(bot, items.length ? "Pick a note" : "", 128, 4, "#5a5f68", "center", "small");
         this.browserTabs(bot, "Back", "Close");
       } else if (this.browserView === "post") {
         const p = POSTS[this.post];
-        this.text(top, p.title, 10, 20, "#7a1029");
+        this.text(top, fit(p.title, 236), 10, 20, "#7a1029");
         this.text(top, p.date, 10, 38, "#8a8f99", "left", "small");
-        wrap(p.body, 236).forEach((l, i) => this.text(top, l, 10, 56 + i * 14, "#1d1d22", "left", "small"));
-        this.text(bot, p.title, 128, 24, "#2b2b33", "center", "small");
+        this.scrollText(top, `post${this.post}`, 54, 188, p.body.split("\n").map((s) => ({ s, c: "#1d1d22" })));
+        this.text(bot, fit(p.title, 240, "small"), 128, 24, "#2b2b33", "center", "small");
+        if (this.topScrollMax > 0) this.text(bot, "drag here or use the d-pad to scroll", 128, 140, "#8a8f99", "center", "small");
         this.dsiButton(bot, 8, 60, 240, 30, this.favs.has(this.post) ? "★ In Favourites" : "☆ Add to Favourites", "#e06a2a");
         this.dsiButton(bot, 8, 98, 240, 30, "Read the full post on Substack", "#3a9a3a");
         this.browserTabs(bot, "All notes", "Close");
@@ -1137,7 +1222,7 @@ export class ScreenUI {
         top.fillStyle = "#7a1029";
         top.fillRect(0, 14, W, 30);
         this.text(top, this.infoPage === "help" ? "Help" : "About", 10, 21, "#ffffff");
-        (this.infoPage === "help" ? help : about).forEach((l, i) => this.text(top, l, 10, 52 + i * 16, "#1d1d22", "left", "small"));
+        this.scrollText(top, `info${this.infoPage}`, 50, 188, (this.infoPage === "help" ? help : about).map((s) => ({ s, c: "#1d1d22" })));
         this.browserTabs(bot, "Back", "Close");
       }
     }
@@ -1204,9 +1289,7 @@ export class ScreenUI {
     top.fillRect(0, 0, W, 22);
     this.text(top, a.title, 128, 3, "#ffffff", "center");
     drawIcon(top, this.appIcon(this.openApp), 112, 34);
-    wrap(a.text, 232).forEach((l, i) =>
-      this.text(top, l, 128, 76 + i * 18, "#3b3b42", "center"),
-    );
+    this.scrollText(top, `app${this.openApp}${this.cart}`, 74, 188, [{ s: a.text, c: "#3b3b42", size: "large", align: "center" }]);
 
     bot.fillStyle = "#f2f3f6";
     bot.fillRect(0, 0, W, H);

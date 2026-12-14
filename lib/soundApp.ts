@@ -27,13 +27,13 @@ type Track = {
 
 // edit these: my visuals first, then what I'm listening to
 const VISUALS: Track[] = [
-  { title: "Armageddon / Seventh heaven", artist: "MGNA Crrrta", clip: "/anulog/armageddon.mp4", clipHasAudio: true, behind: "/anulog/armageddon-arm.mp4", note: "my visuals, from my arm" },
+  { title: "Armageddon / Seventh heaven", artist: "MGNA Crrrta", clip: "/anulog/armageddon.mp4", clipHasAudio: true, note: "my visuals" },
   { title: "fire music daisuki", artist: "kimj", clip: "/anulog/daisuki.mp4", note: "my visuals" },
-  { title: "SSKY", artist: "ISOxo", clip: "/anulog/ssky.mp4", note: "my visuals" },
+  { title: "SSKY", artist: "ISOxo", clip: "/anulog/ssky-bg.mp4", note: "my visuals" },
 ];
 const ON_REPEAT: Track[] = [
   { title: "Anthems", artist: "Charli XCX" },
-  { title: "Five More Hours", artist: "Deorro" },
+  { title: "Five More Hours", artist: "Deorro, Chris Brown" },
   { title: "destroy me", artist: "2hollis" },
   { title: "With Me", artist: "Paris Prestige" },
 ];
@@ -114,7 +114,7 @@ export class SoundApp {
   private async resolvePreview(t: Track) {
     if (t.preview) return t.preview;
     const r = await fetch(`/api/music?q=${encodeURIComponent(`${t.title} ${t.artist}`)}`).then((r) => r.json());
-    const want = t.artist.toLowerCase();
+    const want = t.artist.split(",")[0].trim().toLowerCase();
     const tracks = (r.tracks ?? []) as Track[];
     const hit = tracks.find((x) => x.artist.toLowerCase().includes(want)) ?? tracks[0];
     if (!hit?.preview) return null;
@@ -331,6 +331,8 @@ export class SoundApp {
       this.syncT = performance.now();
       backdrop(p.behind ?? p.clip, this.video.currentTime, this.video.paused);
     }
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
     if (p?.clip && this.video.readyState >= 2) {
       // my visuals, cover-cropped to the screen
       const vw = this.video.videoWidth;
@@ -353,6 +355,7 @@ export class SoundApp {
       }
     } else {
       // idle
+      ctx.imageSmoothingEnabled = false;
       ctx.fillStyle = "#0d0b12";
       ctx.fillRect(0, 0, W, H);
       T.text(ctx, "Sound", 128, 58, "#ffffff", "center");
@@ -361,6 +364,7 @@ export class SoundApp {
       T.text(ctx, "a live visualiser", 128, 116, "#c9c3d6", "center", "small");
       return;
     }
+    ctx.imageSmoothingEnabled = false;
     // now playing strip
     ctx.fillStyle = "rgba(10,8,14,0.72)";
     ctx.fillRect(0, H - 34, W, 34);

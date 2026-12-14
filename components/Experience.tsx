@@ -20,7 +20,7 @@ const NAV: { id: string; label: string }[] = [
   { id: "settings", label: "About" },
 ];
 
-const BACKDROP = "/anulog/ssky.mp4";
+const BACKDROP = "/anulog/ssky-bg.mp4";
 
 const KONAMI = ["ArrowUp", "ArrowUp", "ArrowDown", "ArrowDown", "ArrowLeft", "ArrowRight", "ArrowLeft", "ArrowRight", "b", "a"];
 
@@ -184,7 +184,7 @@ export default function Experience() {
 
   return (
     <>
-      <video ref={backdrop} className="backdrop" src={BACKDROP} autoPlay muted loop playsInline />
+      <video ref={backdrop} className="backdrop" src={BACKDROP} poster="/anulog/ssky-bg.jpg" autoPlay muted loop playsInline />
       <header className="site-nav">
         <span className="me">anusha upadhyay</span>
         <nav>
