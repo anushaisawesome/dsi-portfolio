@@ -124,6 +124,11 @@ export class CameraApp {
       }
     } else {
       this.compose(ctx, this.photo, true);
+      if (this.toastMsg && performance.now() - this.toastT < 2500) {
+        ctx.fillStyle = "rgba(0,0,0,0.6)";
+        ctx.fillRect(0, 82, W, 28);
+        text(this.toastMsg, 128, 88, "#ffffff", "center", "small");
+      }
     }
   }
 
@@ -267,10 +272,42 @@ export class CameraApp {
     t.textAlign = "right";
     t.fillText("anushaisawesome", W - 4, H - 4);
     ctx.drawImage(tmp, 0, 0, W * 2, H * 2);
-    const a = document.createElement("a");
-    a.href = out.toDataURL("image/png");
-    a.download = `dsi-photo-${Date.now()}.png`;
-    a.click();
+    // built synchronously so the share sheet still counts as part of the tap
+    const bin = atob(out.toDataURL("image/png").split(",")[1]);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const file = new File([bytes], `dsi-photo-${Date.now()}.png`, { type: "image/png" });
+    // phones: the share sheet ("Save Image" puts it in the camera roll). A plain download on iOS only
+    // reaches the Files app, and in-app browsers (Instagram, WhatsApp) drop it entirely.
+    const phone = window.matchMedia("(pointer: coarse)").matches;
+    if (phone && navigator.canShare?.({ files: [file] })) {
+      navigator
+        .share({ files: [file] })
+        .then(() => this.toast("saved"))
+        .catch((e: Error) => {
+          if (e.name !== "AbortError") this.download(file);
+        });
+    } else this.download(file);
     this.sound("save");
+  }
+
+  private download(file: File) {
+    const url = URL.createObjectURL(file);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = file.name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    const iOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
+    this.toast(iOS ? "saved to Files > Downloads" : "saved to Downloads");
+  }
+
+  private toastMsg = "";
+  private toastT = 0;
+  private toast(msg: string) {
+    this.toastMsg = msg;
+    this.toastT = performance.now();
   }
 }
