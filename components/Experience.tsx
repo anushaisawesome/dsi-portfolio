@@ -115,11 +115,13 @@ export default function Experience() {
     } catch {}
   };
   const [current, setCurrent] = useState<string | null>(null);
+  const [inApp, setInApp] = useState(false);
   const [featured, setFeatured] = useState(false);
   useEffect(() => {
     const id = setInterval(() => {
       setDrawMode(!!director.current?.ui.wantsDrag);
       setCurrent(director.current?.ui.currentId ?? null);
+      setInApp(director.current?.ui.mode === "app");
     }, 200);
     return () => clearInterval(id);
   }, []);
@@ -216,9 +218,20 @@ export default function Experience() {
   }, [featured]);
 
   const closePiece = () => director.current?.ui.key("b");
+  // full screen, done the way each phone does it best: iPhone hands the piece to iOS's own video player
+  // (turn the phone and it follows); elsewhere the piece goes full screen and, on Android, wide pieces lock
+  // to landscape while portrait ones (Armageddon) stay upright
   const fullScreen = () => {
-    const v = piece.current;
-    void v?.requestFullscreen?.().catch(() => {});
+    const v = piece.current as (HTMLVideoElement & { webkitEnterFullscreen?: () => void }) | null;
+    if (!v) return;
+    if (!v.requestFullscreen && v.webkitEnterFullscreen) return v.webkitEnterFullscreen();
+    void v
+      .requestFullscreen()
+      .then(() => {
+        const o = screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> };
+        if (TOUCH && o?.lock) void o.lock(v.videoWidth >= v.videoHeight ? "landscape" : "portrait").catch(() => {});
+      })
+      .catch(() => v.webkitEnterFullscreen?.());
   };
 
   const konami = useRef<string[]>([]);
@@ -339,7 +352,9 @@ export default function Experience() {
       <div ref={stage} className="piece-stage" />
       <video ref={backdrop} className={`backdrop${BACKDROP ? "" : " hidden"}`} src={BACKDROP ?? undefined} autoPlay muted loop playsInline />
       <header className={`site-nav${BG_NAME === "studio" ? " on-light" : ""}`}>
-        <span className="me">anusha upadhyay</span>
+        <button className="me" onClick={() => director.current?.ui.goHome()} title="DSi menu">
+          anusha upadhyay
+        </button>
         <nav>
           {NAV.map((n) => (
             <button key={n.id} className={current === n.id ? "on" : ""} onClick={() => navTo(n.id)}>
@@ -407,6 +422,11 @@ export default function Experience() {
         </div>
       )}
       <div className="hint">tap the bottom screen · swipe it to scroll · swipe right to go back · tap a cart to swap it in</div>
+      {inApp && powered && (
+        <button className="home-pill" onClick={() => director.current?.ui.goHome()}>
+          ⌂ menu
+        </button>
+      )}
       {featured && (
         <div className="piece-controls">
           <button onClick={fullScreen}>⛶ full screen</button>

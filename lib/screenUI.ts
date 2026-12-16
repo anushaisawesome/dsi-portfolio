@@ -643,6 +643,14 @@ export class ScreenUI {
     }
   }
 
+  // the site's "home": back to the DSi menu from anywhere (no DS knowledge needed)
+  goHome() {
+    if (this.mode === "menu") return;
+    if (this.mode !== "app" && this.mode !== "launch") return;
+    this.onSound("back");
+    this.go("menu");
+  }
+
   // the site nav: jump straight to an app from anywhere
   openById(id: string) {
     const i = APPS.findIndex((a) => a.id === id);

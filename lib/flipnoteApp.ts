@@ -117,6 +117,9 @@ export class FlipnoteApp {
       const hop = HOP[Math.floor(this.t * 10) % HOP.length];
       const x = ((this.t * 40) % (W + 40)) - 40;
       this.frog(ctx, hop, x, 188, 2);
+      // a visible way out (tapping anywhere along the bottom also goes back)
+      this.orangeButton(ctx, 176, 156, 70, 26);
+      text("Back", 211, 161, "#ffffff", "center", "small");
       return;
     }
     // view: pick a log
@@ -124,7 +127,8 @@ export class FlipnoteApp {
       this.orangeButton(ctx, 16, 10 + i * 38, 224, 30);
       text(l, 128, 17 + i * 38, i === this.log ? "#fff2d6" : "#ffffff", "center", "small");
     });
-    text("Back", 128, 168, "#c94f00", "center", "small");
+    this.orangeButton(ctx, 88, 160, 80, 24);
+    text("Back", 128, 164, "#ffffff", "center", "small");
   }
 
   // returns "exit" to leave the app
