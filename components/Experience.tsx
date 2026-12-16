@@ -226,6 +226,17 @@ export default function Experience() {
     [press],
   );
 
+  // a swipe that ends off the screen still has to end (and snap)
+  useEffect(() => {
+    const end = () => director.current?.ui.endDrag();
+    window.addEventListener("pointerup", end);
+    window.addEventListener("pointercancel", end);
+    return () => {
+      window.removeEventListener("pointerup", end);
+      window.removeEventListener("pointercancel", end);
+    };
+  }, []);
+
   useEffect(() => {
     preloadAudio();
     const KEYMAP: Record<string, ButtonName> = {

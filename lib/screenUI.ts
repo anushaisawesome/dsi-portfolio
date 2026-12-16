@@ -512,6 +512,17 @@ export class ScreenUI {
     if (dx > 50 && Math.abs(dy) < dx * 0.7) this.key("b");
   }
 
+  // a drag released anywhere (even off the DS) still ends: the menu snaps to the nearest icon
+  endDrag() {
+    const wasMenuDrag = !!this.menuDrag;
+    this.menuDrag = null;
+    this.drag = null;
+    if (wasMenuDrag && this.mode === "menu") {
+      this.sel = Math.round(Math.max(0, Math.min(APPS.length - 1, this.scroll)));
+      this.moving = true;
+    }
+  }
+
   // dragging the icon row scrolls the menu, like flicking it on a real DSi
   private menuStroke(x: number, phase: "down" | "move" | "up") {
     if (phase === "down") {
@@ -530,7 +541,7 @@ export class ScreenUI {
       this.moving = true;
       return;
     }
-    this.menuDrag = null; // let go: it eases onto the nearest icon and lands with the START frame
+    this.endDrag(); // let go: it eases onto the nearest icon and lands with the START frame
   }
 
   // physical keyboard typing goes to PictoChat while it's open
