@@ -66,11 +66,18 @@ function Stage({ featured, children }: { featured: boolean; children: React.Reac
     const vp = viewport.getCurrentViewport(camera, [0, 0, 0]);
     const wide = vp.width / vp.height > 1.25;
     const on = featured && wide;
-    const tx = on ? -vp.width * 0.27 : 0;
-    const ts = on ? 0.82 : 1;
-    const k = Math.min(1, dt * 3);
-    g.current.position.x += (tx - g.current.position.x) * k;
-    g.current.scale.setScalar(g.current.scale.x + (ts - g.current.scale.x) * k);
+    // posed like a product shot: lower left, turned ~25 degrees towards the piece, tipped back a little
+    const t = on
+      ? { x: -vp.width * 0.27, y: -vp.height * 0.04, s: 0.8, ry: 0.42, rx: -0.16, rz: 0.03 }
+      : { x: 0, y: 0, s: 1, ry: 0, rx: 0, rz: 0 };
+    const k = Math.min(1, dt * 2.6);
+    const o = g.current;
+    o.position.x += (t.x - o.position.x) * k;
+    o.position.y += (t.y - o.position.y) * k;
+    o.scale.setScalar(o.scale.x + (t.s - o.scale.x) * k);
+    o.rotation.y += (t.ry - o.rotation.y) * k;
+    o.rotation.x += (t.rx - o.rotation.x) * k;
+    o.rotation.z += (t.rz - o.rotation.z) * k;
   });
   return <group ref={g}>{children}</group>;
 }
