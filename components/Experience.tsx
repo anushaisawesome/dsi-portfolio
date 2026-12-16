@@ -118,23 +118,6 @@ export default function Experience() {
       // the screen is what made it look crunchy), on black, exactly as framed
       v.classList.toggle("feature", !!src);
       setFeatured(!!src);
-      // the page around the piece takes the piece's own background colour, so its edges disappear
-      if (src && !v.src.endsWith(src))
-        v.addEventListener(
-          "loadeddata",
-          () => {
-            try {
-              const c = document.createElement("canvas");
-              c.width = c.height = 1;
-              const x = c.getContext("2d")!;
-              x.drawImage(v, 0, 0, 8, 8, 0, 0, 1, 1);
-              const [r, g, b] = x.getImageData(0, 0, 1, 1).data;
-              document.body.style.background = `rgb(${r},${g},${b})`;
-            } catch {}
-          },
-          { once: true },
-        );
-      else document.body.style.background = "";
       document.documentElement.classList.toggle("playing", !!src);
       if (!next) {
         v.pause();
@@ -157,6 +140,34 @@ export default function Experience() {
     window.addEventListener("dsi-backdrop", on);
     return () => window.removeEventListener("dsi-backdrop", on);
   }, []);
+  // ambient fill: a tiny, blurred copy of the playing piece fills the screen around it (like YouTube's
+  // ambient mode), so a light piece (fire music daisuki) gets light surroundings and a dark one dark
+  const ambient = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    if (!featured) return;
+    let raf = 0;
+    const draw = () => {
+      const v = backdrop.current;
+      const c = ambient.current;
+      if (v && c && v.readyState >= 2 && v.videoWidth) {
+        const x = c.getContext("2d")!;
+        const s = Math.max(c.width / v.videoWidth, c.height / v.videoHeight);
+        const w = v.videoWidth * s;
+        const h = v.videoHeight * s;
+        x.drawImage(v, (c.width - w) / 2, (c.height - h) / 2, w, h);
+      }
+      raf = requestAnimationFrame(draw);
+    };
+    draw();
+    return () => cancelAnimationFrame(raf);
+  }, [featured]);
+
+  const closePiece = () => director.current?.ui.key("b");
+  const fullScreen = () => {
+    const v = backdrop.current;
+    void v?.requestFullscreen?.().catch(() => {});
+  };
+
   const konami = useRef<string[]>([]);
 
   const onReady = useCallback((d: Director) => {
@@ -260,6 +271,7 @@ export default function Experience() {
   return (
     <>
       <div className={`page-bg bg-${BG_NAME}`} />
+      <canvas ref={ambient} className="ambient" width={48} height={27} />
       <video ref={backdrop} className={`backdrop${BACKDROP ? "" : " hidden"}`} src={BACKDROP ?? undefined} autoPlay muted loop playsInline />
       <header className={`site-nav${BG_NAME === "studio" ? " on-light" : ""}`}>
         <span className="me">anusha upadhyay</span>
@@ -330,6 +342,12 @@ export default function Experience() {
         </div>
       )}
       <div className="hint">tap the bottom screen · swipe it to scroll · swipe right to go back · tap a cart to swap it in</div>
+      {featured && (
+        <div className="piece-controls">
+          <button onClick={fullScreen}>⛶ full screen</button>
+          <button onClick={closePiece}>✕ close</button>
+        </div>
+      )}
       {tips && powered && (
         <div className="tips" onPointerDown={closeTips}>
           <div className="tips-card">

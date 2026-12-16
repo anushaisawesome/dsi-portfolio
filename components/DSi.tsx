@@ -269,6 +269,7 @@ export default function DSi({ onReady, onButton }: { onReady: (d: Director) => v
       },
       skip: () => {
         s.steps = [];
+        s.started = true; // skipping the intro (e.g. from the site tabs) still leaves the DS usable
         s.cartS.r4 = 2;
         s.current = "r4";
         s.spinY = 0;
