@@ -104,42 +104,40 @@ export default function Experience() {
     return () => clearInterval(id);
   }, []);
 
-  // my visuals play behind the DS; the Sound app swaps in whatever it's playing
+  // my visuals play behind the DS; when the Sound app plays a piece, its own <video> (the one the DS
+  // screen draws) is moved in here, so the piece is downloaded and decoded once
   const backdrop = useRef<HTMLVideoElement>(null);
+  const stage = useRef<HTMLDivElement>(null);
+  const piece = useRef<HTMLVideoElement | null>(null);
   useEffect(() => {
     const on = (e: Event) => {
+      const { src, el } = (e as CustomEvent<{ src: string | null; el?: HTMLVideoElement }>).detail;
       const v = backdrop.current;
-      const { src, time, paused } = (e as CustomEvent<{ src: string | null; time: number; paused?: boolean }>).detail;
-      if (!v) return;
-      const next = src ?? BACKDROP;
-      // no video behind the DS for the plain backgrounds, until something plays
-      v.classList.toggle("hidden", !next);
-      // a playing piece is shown whole and never enlarged past its real size (stretching it to fill
-      // the screen is what made it look crunchy), on black, exactly as framed
-      v.classList.toggle("feature", !!src);
+      if (src && el) {
+        if (piece.current !== el) {
+          piece.current?.remove();
+          el.className = "backdrop feature";
+          el.muted = false;
+          stage.current?.appendChild(el);
+          piece.current = el;
+        }
+        v?.classList.add("hidden");
+        v?.pause();
+      } else {
+        piece.current?.remove();
+        piece.current = null;
+        if (v && BACKDROP) {
+          v.classList.remove("hidden");
+          void v.play().catch(() => {});
+        }
+      }
       setFeatured(!!src);
       document.documentElement.classList.toggle("playing", !!src);
-      if (!next) {
-        v.pause();
-        return;
-      }
-      // footage of me (not a visual) is dimmed so the DS stays the focus
-      v.classList.toggle("footage", next.includes("-arm"));
-      if (!v.src.endsWith(next)) {
-        v.src = next;
-        v.currentTime = time;
-        void v.play().catch(() => {});
-        return;
-      }
-      if (!src) return;
-      // stay in step with what's on the top screen
-      if (Math.abs(v.currentTime - time) > 0.25) v.currentTime = time;
-      if (paused && !v.paused) v.pause();
-      if (!paused && v.paused) void v.play().catch(() => {});
     };
     window.addEventListener("dsi-backdrop", on);
     return () => window.removeEventListener("dsi-backdrop", on);
   }, []);
+
   // ambient fill: a tiny, blurred copy of the playing piece fills the screen around it (like YouTube's
   // ambient mode), so a light piece (fire music daisuki) gets light surroundings and a dark one dark
   const ambient = useRef<HTMLCanvasElement>(null);
@@ -147,14 +145,35 @@ export default function Experience() {
     if (!featured) return;
     let raf = 0;
     const draw = () => {
-      const v = backdrop.current;
+      const v = piece.current;
       const c = ambient.current;
       if (v && c && v.readyState >= 2 && v.videoWidth) {
-        const x = c.getContext("2d")!;
-        const s = Math.max(c.width / v.videoWidth, c.height / v.videoHeight);
-        const w = v.videoWidth * s;
-        const h = v.videoHeight * s;
-        x.drawImage(v, (c.width - w) / 2, (c.height - h) / 2, w, h);
+        // where the piece sits on screen (object-fit: contain, pushed right on wide screens)
+        const W = window.innerWidth;
+        const H = window.innerHeight;
+        const a = v.videoWidth / v.videoHeight;
+        const pos = W / H > 1.25 ? 0.82 : 0.5;
+        let w = W, h = W / a, x = 0, y = (H - h) / 2;
+        if (W / H > a) {
+          h = H;
+          w = H * a;
+          x = (W - w) * pos;
+          y = 0;
+        }
+        // the canvas is the whole screen, tiny; the piece's own edge pixels are stretched outwards
+        // so the surroundings continue its edges (no hard seam), then CSS blurs it
+        const ch = Math.max(8, Math.round((c.width * H) / W));
+        if (c.height !== ch) c.height = ch;
+        const k = c.width / W;
+        const [X, Y, Wd, Ht] = [x * k, y * k, w * k, h * k];
+        const vw = v.videoWidth;
+        const vh = v.videoHeight;
+        const g = c.getContext("2d")!;
+        g.drawImage(v, X, Y, Wd, Ht);
+        if (X > 0) g.drawImage(v, 0, 0, 2, vh, 0, Y, X, Ht);
+        if (X + Wd < c.width) g.drawImage(v, vw - 2, 0, 2, vh, X + Wd, Y, c.width - X - Wd, Ht);
+        if (Y > 0) g.drawImage(v, 0, 0, vw, 2, 0, 0, c.width, Y);
+        if (Y + Ht < c.height) g.drawImage(v, 0, vh - 2, vw, 2, 0, Y + Ht, c.width, c.height - Y - Ht);
       }
       raf = requestAnimationFrame(draw);
     };
@@ -164,7 +183,7 @@ export default function Experience() {
 
   const closePiece = () => director.current?.ui.key("b");
   const fullScreen = () => {
-    const v = backdrop.current;
+    const v = piece.current;
     void v?.requestFullscreen?.().catch(() => {});
   };
 
@@ -282,7 +301,8 @@ export default function Experience() {
   return (
     <>
       <div className={`page-bg bg-${BG_NAME}`} />
-      <canvas ref={ambient} className="ambient" width={48} height={27} />
+      <canvas ref={ambient} className="ambient" width={64} height={36} />
+      <div ref={stage} className="piece-stage" />
       <video ref={backdrop} className={`backdrop${BACKDROP ? "" : " hidden"}`} src={BACKDROP ?? undefined} autoPlay muted loop playsInline />
       <header className={`site-nav${BG_NAME === "studio" ? " on-light" : ""}`}>
         <span className="me">anusha upadhyay</span>

@@ -22,6 +22,7 @@ type Track = {
   clip?: string; // my visuals for this song
   clipHasAudio?: boolean; // the clip carries the song itself (synced)
   behind?: string; // what plays behind the DS instead of the clip (e.g. my arm doing it, synced)
+  master?: string; // the full-quality file on R2 (from the ProRes take)
   note?: string;
   preview?: string;
   cover?: string;
@@ -31,9 +32,9 @@ type Track = {
 
 // edit these: my visuals first, then what I'm listening to
 const VISUALS: Track[] = [
-  { title: "Armageddon / Seventh heaven", artist: "MGNA Crrrta", clip: "/anulog/armageddon.mp4", clipHasAudio: true, note: "my visuals" },
-  { title: "fire music daisuki", artist: "kimj", clip: "/anulog/daisuki.mp4", note: "my visuals" },
-  { title: "SSKY", artist: "ISOxo", clip: "/anulog/ssky-bg-prores.mp4", note: "my visuals" },
+  { title: "Armageddon / Seventh heaven", artist: "MGNA Crrrta", clip: "/anulog/armageddon.mp4", master: "armageddon.mp4", clipHasAudio: true, note: "my visuals" },
+  { title: "fire music daisuki", artist: "kimj", clip: "/anulog/daisuki.mp4", master: "daisuki.mp4", note: "my visuals" },
+  { title: "SSKY", artist: "ISOxo", clip: "/anulog/ssky-bg-prores.mp4", master: "ssky.mp4", note: "my visuals" },
 ];
 const ON_REPEAT: Track[] = [
   { title: "Anthems", artist: "Charli XCX" },
@@ -43,6 +44,14 @@ const ON_REPEAT: Track[] = [
 ];
 
 type Tab = "picks" | "search";
+
+// R2 public URL (set in Vercel as NEXT_PUBLIC_MEDIA_BASE). Masters go to big screens on decent connections.
+const MEDIA = process.env.NEXT_PUBLIC_MEDIA_BASE;
+function clipSrc(t: Track) {
+  const conn = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
+  const big = Math.max(window.screen.width, window.screen.height) >= 1000 && !window.matchMedia("(pointer: coarse)").matches;
+  return MEDIA && t.master && big && !conn?.saveData ? `${MEDIA}/${t.master}` : t.clip!;
+}
 
 const covers = new Map<string, HTMLImageElement>();
 function cover(url: string) {
@@ -187,11 +196,11 @@ export class SoundApp {
     this.sound("decide");
     try {
       if (t.clip) {
-        this.video.src = t.clip;
+        this.video.src = clipSrc(t);
         this.video.loop = !t.clipHasAudio;
         this.video.muted = false;
         await this.video.play();
-        backdrop(t.behind ?? t.clip, 0);
+        backdrop(t.behind ?? this.video.currentSrc, this.video);
       }
       if (!t.clipHasAudio && !(await this.loadAudio(t)) && this.playing === t) throw new Error("nothing to play");
     } catch {
@@ -209,7 +218,7 @@ export class SoundApp {
     this.audio.removeAttribute("src");
     this.video.load();
     this.playing = null;
-    if (clearBackdrop) backdrop(null, 0);
+    if (clearBackdrop) backdrop(null);
   }
 
   private get master(): HTMLMediaElement {
@@ -408,7 +417,7 @@ export class SoundApp {
     const p = this.playing;
     if (p?.clip && performance.now() - this.syncT > 1000) {
       this.syncT = performance.now();
-      backdrop(p.behind ?? p.clip, this.video.currentTime, this.video.paused);
+      backdrop(p.behind ?? this.video.currentSrc, this.video);
     }
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = "high";
@@ -541,6 +550,7 @@ export class SoundApp {
 }
 
 // the visuals behind the DS follow what's playing
-function backdrop(src: string | null, time: number, paused = false) {
-  window.dispatchEvent(new CustomEvent("dsi-backdrop", { detail: { src, time, paused } }));
+// (the same <video> the DS screen draws, so a piece is only ever downloaded and decoded once)
+function backdrop(src: string | null, el?: HTMLVideoElement) {
+  window.dispatchEvent(new CustomEvent("dsi-backdrop", { detail: { src, el } }));
 }
