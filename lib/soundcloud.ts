@@ -512,3 +512,8 @@ export async function soundCloudStream(trackId: string): Promise<{ url: string; 
     return null;
   }
 }
+
+/** Fetch the public client_id ahead of time (scraping it is the slow part of a cold lookup). */
+export async function warmSoundCloud() {
+  await getClientId();
+}

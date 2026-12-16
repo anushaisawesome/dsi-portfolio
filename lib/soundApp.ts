@@ -65,6 +65,17 @@ function cover(url: string) {
   return i;
 }
 
+const fullQuery = (t: Track) => new URLSearchParams({ track: t.title, artist: t.artist, duration: String(t.duration ?? "") });
+
+// wakes both server functions (lookup + stream) so their one-off setup overlaps with everything else
+let warmedAt = 0;
+function warm() {
+  if (Date.now() - warmedAt < 60_000) return;
+  warmedAt = Date.now();
+  void fetch("/api/music/full?warm=1").catch(() => {});
+  void fetch("/api/youtube-stream?warm=1").catch(() => {});
+}
+
 const fmt = (s: number) => (isFinite(s) ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}` : "0:00");
 
 export class SoundApp {
@@ -104,6 +115,13 @@ export class SoundApp {
 
   open() {
     this.status = "";
+    // get the slow first-time server setup going now, before anyone picks a song
+    warm();
+    // and look up my picks in the background, so tapping one starts straight away
+    void (async () => {
+      for (const t of [...VISUALS, ...ON_REPEAT]) if (!t.clipHasAudio) await this.details(t).catch(() => {});
+      for (const t of ON_REPEAT) void fetch(`/api/music/full?${fullQuery(t)}`).catch(() => {});
+    })();
   }
 
   close() {
@@ -171,8 +189,8 @@ export class SoundApp {
   // full song if any tier has it, falling back to the preview if it won't start. Links expire, so this runs at play time.
   private async loadAudio(t: Track) {
     await this.details(t).catch(() => {});
-    const q = new URLSearchParams({ track: t.title, artist: t.artist, duration: String(t.duration ?? "") });
-    const full = await fetch(`/api/music/full?${q}`)
+    warm(); // cheap if already warm; otherwise the stream gets ready while we look the song up
+    const full = await fetch(`/api/music/full?${fullQuery(t)}`)
       .then((r) => r.json())
       .catch(() => ({ source: null }));
     if (this.playing !== t) return false;

@@ -1,4 +1,4 @@
-import { getYouTubeAudioStream } from "@/lib/youtube";
+import { getYouTubeAudioStream, warmYouTube } from "@/lib/youtube";
 
 /**
  * GET /api/youtube-stream?v=<videoId>
@@ -84,6 +84,11 @@ export async function GET(request: Request) {
     return new Response("youtube fallback disabled", { status: 503 });
   }
   const { searchParams } = new URL(request.url);
+  // ?warm=1: build the YouTube session now, so the first real stream starts fast
+  if (searchParams.get("warm")) {
+    await warmYouTube();
+    return new Response(null, { status: 204 });
+  }
   const videoId = (searchParams.get("v") || "").trim();
   if (!videoId) return new Response("missing v", { status: 400 });
 

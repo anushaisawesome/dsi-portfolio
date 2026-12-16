@@ -143,6 +143,16 @@ async function buildSession(): Promise<YtSession | null> {
   }
 }
 
+/** Build (or reuse) the session ahead of time, so the first real request doesn't pay for BotGuard. */
+export async function warmYouTube() {
+  await getSession();
+}
+
+// getInfo per video, reused for a while: seeking makes fresh Range requests, and repeating the
+// player/info round trip each time was most of the wait
+const INFO_TTL = 30 * 60 * 1000;
+const infoCache = new Map<string, { info: unknown; at: number }>();
+
 async function getSession(force = false): Promise<YtSession | null> {
   if (!force && cachedSession && Date.now() - cachedSession.at < SESSION_TTL) {
     return cachedSession;
@@ -312,7 +322,11 @@ export async function getYouTubeAudioStream(
     const { SabrStream } = await import("googlevideo/sabr-stream");
     const { buildSabrFormat } = await import("googlevideo/utils");
 
-    const info = await session.yt.getInfo(videoId);
+    const hit = infoCache.get(videoId);
+    const info = (hit && Date.now() - hit.at < INFO_TTL
+      ? hit.info
+      : await session.yt.getInfo(videoId)) as Awaited<ReturnType<typeof session.yt.getInfo>>;
+    infoCache.set(videoId, { info, at: hit && Date.now() - hit.at < INFO_TTL ? hit.at : Date.now() });
     const sd = info.streaming_data;
     ylog(
       "stream: getInfo",
@@ -392,6 +406,7 @@ export async function getYouTubeAudioStream(
     return await attempt(session);
   } catch (e) {
     ylog("stream: first attempt threw, rebuilding session:", (e as Error)?.message || e);
+    infoCache.delete(videoId);
     // A stale po token / expired session throws — rebuild once and retry.
     try {
       const session = await getSession(true);
