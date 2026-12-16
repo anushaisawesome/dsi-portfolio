@@ -101,9 +101,10 @@ export default function Experience() {
   // while drawing on a photo, dragging draws instead of tilting the DS
   const [drawMode, setDrawMode] = useState(false);
   // phones: a one-time card on how to use the touch screen
+  // how-to card: shown once on first visit (any device), and again from the ? button
   const [tips, setTips] = useState(() => {
     try {
-      return window.matchMedia("(pointer: coarse)").matches && !localStorage.getItem("dsi-tips");
+      return !localStorage.getItem("dsi-tips");
     } catch {
       return false;
     }
@@ -421,7 +422,11 @@ export default function Experience() {
           </div>
         </div>
       )}
-      <div className="hint">tap the bottom screen · swipe it to scroll · swipe right to go back · tap a cart to swap it in</div>
+      <div className="hint">
+        {TOUCH
+          ? "tap the bottom screen · swipe it to scroll · swipe right to go back · tap a cart to swap it in"
+          : "click the bottom screen · drag it to scroll · Esc goes back · click a cart to swap it in"}
+      </div>
       {inApp && powered && (
         <button className="home-pill" onClick={() => director.current?.ui.goHome()}>
           ⌂ menu
@@ -435,14 +440,31 @@ export default function Experience() {
       )}
       {tips && powered && (
         <div className="tips" onPointerDown={closeTips}>
-          <div className="tips-card">
-            <p><b>Tap</b> the bottom screen to use it</p>
-            <p><b>Swipe</b> it left or right to scroll</p>
-            <p><b>Swipe right</b> inside an app to go back</p>
-            <p>or use the tabs up top</p>
-            <span>tap to start</span>
-          </div>
+          {TOUCH ? (
+            <div className="tips-card">
+              <p><b>Tap</b> the bottom screen to use it</p>
+              <p><b>Swipe</b> it left or right to scroll</p>
+              <p><b>Swipe right</b> inside an app to go back</p>
+              <p><b>⌂ menu</b> or my name takes you home</p>
+              <p>or use the tabs up top</p>
+              <span>tap to start</span>
+            </div>
+          ) : (
+            <div className="tips-card">
+              <p><b>Click</b> the bottom screen to use it</p>
+              <p><b>Drag</b> it to scroll, or use the arrow keys</p>
+              <p><b>Enter</b> opens, <b>Esc</b> goes back</p>
+              <p><b>⌂ menu</b> or my name takes you home</p>
+              <p><b>Drag</b> around the DS to turn it, <b>scroll</b> to zoom</p>
+              <span>click to start</span>
+            </div>
+          )}
         </div>
+      )}
+      {powered && !tips && (
+        <button className="help-pill" onClick={() => setTips(true)} aria-label="How to use it">
+          ?
+        </button>
       )}
     </>
   );
