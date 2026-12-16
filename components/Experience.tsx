@@ -117,12 +117,16 @@ export default function Experience() {
   };
   const [current, setCurrent] = useState<string | null>(null);
   const [inApp, setInApp] = useState(false);
+  // the how-to card waits until the boot animation has finished (first time the menu or an app shows)
+  const [booted, setBooted] = useState(false);
   const [featured, setFeatured] = useState(false);
   useEffect(() => {
     const id = setInterval(() => {
       setDrawMode(!!director.current?.ui.wantsDrag);
       setCurrent(director.current?.ui.currentId ?? null);
-      setInApp(director.current?.ui.mode === "app");
+      const m = director.current?.ui.mode;
+      setInApp(m === "app");
+      if (m === "menu" || m === "app") setBooted(true);
     }, 200);
     return () => clearInterval(id);
   }, []);
@@ -438,7 +442,7 @@ export default function Experience() {
           <button onClick={closePiece}>✕ close</button>
         </div>
       )}
-      {tips && powered && (
+      {tips && powered && booted && (
         <div className="tips" onPointerDown={closeTips}>
           {TOUCH ? (
             <div className="tips-card">
@@ -461,7 +465,7 @@ export default function Experience() {
           )}
         </div>
       )}
-      {powered && !tips && (
+      {powered && booted && !tips && (
         <button className="help-pill" onClick={() => setTips(true)} aria-label="How to use it">
           ?
         </button>
