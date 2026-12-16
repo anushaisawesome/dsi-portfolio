@@ -83,6 +83,47 @@ function Btn({ name, onButton, axis = "z", depth = 0.05, children }: { name: But
   );
 }
 
+// an invisible, larger touch target around a small button
+function HitDisc({ r, z }: { r: number; z: number }) {
+  return (
+    <mesh position={[0, 0, z]}>
+      <circleGeometry args={[r, 24]} />
+      <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+    </mesh>
+  );
+}
+
+function DPadZone({ onButton }: { onButton: Props["onButton"] }) {
+  const held = useRef<ButtonName | null>(null);
+  const release = () => {
+    if (held.current) onButton(held.current, "up");
+    held.current = null;
+  };
+  return (
+    <mesh
+      position={[0, 0, 0.1]}
+      onPointerDown={(e) => {
+        e.stopPropagation();
+        const p = e.object.worldToLocal(e.point.clone());
+        if (Math.hypot(p.x, p.y) < 0.12) return; // dead centre: no direction
+        const dir: ButtonName = Math.abs(p.x) > Math.abs(p.y) ? (p.x > 0 ? "right" : "left") : p.y > 0 ? "up" : "down";
+        held.current = dir;
+        onButton(dir, "down");
+      }}
+      onPointerUp={(e) => {
+        e.stopPropagation();
+        release();
+      }}
+      onPointerLeave={release}
+      onPointerOver={() => (document.body.style.cursor = "pointer")}
+      onPointerOut={() => (document.body.style.cursor = "")}
+    >
+      <circleGeometry args={[1.75, 32]} />
+      <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+    </mesh>
+  );
+}
+
 export default function DSiBody({ topMat, botMat, glassTop, glassBot, bottomScreen, onScreen, onStroke, onButton }: Props) {
   const m = useMemo(() => {
     const inner = new THREE.MeshPhysicalMaterial({ color: "#5a1624", roughness: 0.62, metalness: 0.08, sheen: 0.3, sheenColor: new THREE.Color("#a3506a") });
@@ -264,21 +305,9 @@ export default function DSiBody({ topMat, botMat, glassTop, glassBot, bottomScre
           <mesh position={[0, 0, 0.085]} material={m.dpadLines}>
             <planeGeometry args={[2.15, 2.15]} />
           </mesh>
-          {(
-            [
-              ["up", 0, 0.72],
-              ["down", 0, -0.72],
-              ["left", -0.72, 0],
-              ["right", 0.72, 0],
-            ] as const
-          ).map(([n, x, y]) => (
-            <Btn key={n} name={n} onButton={onButton} depth={0}>
-              <mesh position={[x, y, 0.1]}>
-                <planeGeometry args={[0.72, 0.72]} />
-                <meshBasicMaterial transparent opacity={0} depthWrite={false} />
-              </mesh>
-            </Btn>
-          ))}
+          {/* one big touch zone for the whole d-pad: the direction comes from where you press,
+              so a thumb doesn't have to land exactly on an arm of the cross */}
+          <DPadZone onButton={onButton} />
         </group>
 
         {/* X A B Y */}
@@ -292,6 +321,7 @@ export default function DSiBody({ topMat, botMat, glassTop, glassBot, bottomScre
         ).map(([ch, x, y]) => (
           <group key={ch} position={[6.3 + x, 1.25 + y, z + 0.07]}>
             <Btn name={ch.toLowerCase() as ButtonName} onButton={onButton}>
+              <HitDisc r={0.66} z={0.1} />
               <mesh rotation={[Math.PI / 2, 0, 0]} material={m.button}>
                 <cylinderGeometry args={[0.43, 0.43, 0.14, 32]} />
               </mesh>
@@ -311,6 +341,9 @@ export default function DSiBody({ topMat, botMat, glassTop, glassBot, bottomScre
         ).map(([t, y]) => (
           <group key={t}>
             <Btn name={t.toLowerCase() as ButtonName} onButton={onButton} depth={0.03}>
+              <group position={[5.55, y, z + 0.04]}>
+                <HitDisc r={0.48} z={0.06} />
+              </group>
               <mesh position={[5.55, y, z + 0.04]} rotation={[Math.PI / 2, 0, 0]} material={m.button}>
                 <cylinderGeometry args={[0.27, 0.27, 0.08, 24]} />
               </mesh>
@@ -326,6 +359,9 @@ export default function DSiBody({ topMat, botMat, glassTop, glassBot, bottomScre
           <planeGeometry args={[2.0, 0.375]} />
         </mesh>
         <Btn name="power" onButton={onButton} depth={0.03}>
+          <group position={[-5.5, -3.05, z + 0.03]}>
+            <HitDisc r={0.5} z={0.06} />
+          </group>
           <mesh position={[-5.5, -3.05, z + 0.03]} rotation={[Math.PI / 2, 0, 0]} material={m.button}>
             <cylinderGeometry args={[0.3, 0.3, 0.06, 24]} />
           </mesh>

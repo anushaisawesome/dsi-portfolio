@@ -204,3 +204,61 @@ html.light .power {
   border-color: #2b2430;
   background: rgba(255, 255, 255, 0.6);
 }
+
+/* a piece playing behind the DS: whole, fitted, on black */
+.backdrop.feature {
+  object-fit: contain;
+  /* the DS moves left on wide screens, so the piece sits right */
+  object-position: 82% 50%;
+  filter: none;
+  opacity: 1;
+}
+.page-bg {
+  transition: opacity 0.6s;
+}
+html.playing .page-bg {
+  opacity: 0;
+}
+html.playing body {
+  background: #000;
+}
+html.playing .site-nav.on-light {
+  color: #f3eef6;
+}
+html.playing .site-nav.on-light button {
+  color: #f3eef6;
+  background: rgba(12, 10, 15, 0.45);
+  border-color: rgba(243, 238, 246, 0.3);
+}
+
+/* phones: how to use the touch screen, shown once */
+.tips {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  background: rgba(20, 14, 22, 0.35);
+}
+.tips-card {
+  background: #fff;
+  color: #2b2430;
+  border-radius: 14px;
+  padding: 20px 24px;
+  margin: 0 16px;
+  max-width: 320px;
+  display: grid;
+  gap: 8px;
+  font-size: 18px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.25);
+}
+.tips-card span {
+  color: #d02a76;
+  margin-top: 6px;
+}
+
+@media (max-aspect-ratio: 5/4) {
+  .backdrop.feature {
+    object-position: 50% 50%;
+  }
+}

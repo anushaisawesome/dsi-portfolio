@@ -318,7 +318,7 @@ export class SoundApp {
       }
       return;
     }
-    if (y >= 158 && y < 165 && this.playing) {
+    if (y >= 156 && y < 168 && this.playing) {
       // seek on the progress bar
       const m = this.master;
       if (isFinite(m.duration)) m.currentTime = (x / W) * m.duration;
@@ -333,6 +333,36 @@ export class SoundApp {
       if (x >= 106 && x < 150) return this.toggle();
       if (x >= 154 && x < 186) return this.next(1);
     }
+  }
+
+  // drags: the progress bar seeks, the list scrolls, a swipe right goes back
+  private sdrag: { x0: number; y0: number; scroll0: number; seeking: boolean } | null = null;
+  stroke(x: number, y: number, phase: "down" | "move" | "up"): boolean | "back" {
+    if (phase === "down") {
+      const seeking = !!this.playing && y >= 156 && y < 168;
+      this.sdrag = { x0: x, y0: y, scroll0: this.scroll, seeking };
+      if (seeking) this.seekTo(x);
+      return true;
+    }
+    const d = this.sdrag;
+    if (!d) return false;
+    if (phase === "move") {
+      if (d.seeking) this.seekTo(x);
+      else if (y >= this.listTop - 20) {
+        const max = Math.max(0, this.list.length - this.rows);
+        this.scroll = Math.max(0, Math.min(max, Math.round(d.scroll0 - (y - d.y0) / ROW)));
+      }
+      return true;
+    }
+    this.sdrag = null;
+    const dx = x - d.x0;
+    if (!d.seeking && dx > 50 && Math.abs(y - d.y0) < dx * 0.7) return "back";
+    return true;
+  }
+
+  private seekTo(x: number) {
+    const m = this.master;
+    if (isFinite(m.duration) && m.duration > 0) m.currentTime = Math.max(0, Math.min(1, x / W)) * m.duration;
   }
 
   // d-pad scrolls, A plays, L/R skip, X switches tab
@@ -484,8 +514,14 @@ export class SoundApp {
     ctx.fillStyle = "#d9dbe1";
     ctx.fillRect(0, 158, W, 5);
     if (this.playing && isFinite(m.duration) && m.duration > 0) {
+      const px = (m.currentTime / m.duration) * W;
       ctx.fillStyle = "#f0388c";
-      ctx.fillRect(0, 158, (m.currentTime / m.duration) * W, 5);
+      ctx.fillRect(0, 158, px, 5);
+      // the knob you can drag
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(Math.round(px) - 3, 156, 7, 9);
+      ctx.strokeStyle = "#c41f69";
+      ctx.strokeRect(Math.round(px) - 2.5, 156.5, 6, 8);
     }
     ctx.fillStyle = "#e9ebef";
     ctx.fillRect(0, 163, W, 29);

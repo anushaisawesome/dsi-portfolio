@@ -335,16 +335,12 @@ export class ScreenUI {
   private flip: FlipnoteApp | null = null;
   private soundApp: SoundApp | null = null;
   // true while an app wants stylus drags (so the DS doesn't tilt)
+  // the touch screen takes drags (menu scroll, swipe back, drawing) instead of tilting the DS
   get wantsDrag() {
-    if (this.mode !== "app") return false;
-    const id = APPS[this.openApp].id;
-    return (
-      (id === "camera" && !!this.camera?.drawing) ||
-      id === "pictochat" ||
-      (id === "flipnote" && !!this.flip?.drawing) ||
-      this.topScrollMax > 0
-    );
+    return this.mode === "menu" || this.mode === "app";
   }
+  private drag: { x0: number; y0: number; y: number } | null = null;
+  private menuDrag: { x0: number; scroll0: number } | null = null;
   // long text on the top screen scrolls, like the DSi Browser: drag the bottom screen or use the d-pad
   private topScroll = 0;
   private topScrollMax = 0;
@@ -488,19 +484,53 @@ export class ScreenUI {
 
   stroke(x: number, y: number, phase: "down" | "move" | "up") {
     if (!this.wantsDrag) return;
+    if (this.mode === "menu") return this.menuStroke(x, phase);
     const id = APPS[this.openApp].id;
-    if (this.topScrollMax > 0 && id !== "pictochat" && id !== "camera" && id !== "flipnote") {
-      // dragging the touch screen scrolls the page on the top screen
-      if (phase === "down") this.dragY = y;
-      else if (phase === "move" && this.dragY !== null) {
-        this.scrollTop(this.dragY - y);
-        this.dragY = y;
-      } else this.dragY = null;
+    // drawing apps take every drag
+    if (id === "pictochat") return this.picto?.stroke(x, y, phase);
+    if (id === "flipnote" && this.flip?.drawing) return this.flip.stroke(x, y, phase);
+    if (id === "camera" && this.camera?.drawing) return this.camera.stroke(x, y, phase);
+    if (id === "sound" && this.soundApp) {
+      const r = this.soundApp.stroke(x, y, phase);
+      if (r === "back") this.key("b");
+      if (r) return;
+    }
+    // everywhere else: vertical drags scroll long text, a swipe right goes back
+    if (phase === "down") {
+      this.drag = { x0: x, y0: y, y };
       return;
     }
-    if (APPS[this.openApp].id === "pictochat") this.picto?.stroke(x, y, phase);
-    else if (APPS[this.openApp].id === "flipnote") this.flip?.stroke(x, y, phase);
-    else this.camera?.stroke(x, y, phase);
+    if (!this.drag) return;
+    if (phase === "move") {
+      if (this.topScrollMax > 0) this.scrollTop(this.drag.y - y);
+      this.drag.y = y;
+      return;
+    }
+    const dx = x - this.drag.x0;
+    const dy = y - this.drag.y0;
+    this.drag = null;
+    if (dx > 50 && Math.abs(dy) < dx * 0.7) this.key("b");
+  }
+
+  // dragging the icon row scrolls the menu, like flicking it on a real DSi
+  private menuStroke(x: number, phase: "down" | "move" | "up") {
+    if (phase === "down") {
+      this.menuDrag = { x0: x, scroll0: this.scroll };
+      return;
+    }
+    if (!this.menuDrag) return;
+    if (phase === "move") {
+      const s = Math.max(0, Math.min(APPS.length - 1, this.menuDrag.scroll0 - (x - this.menuDrag.x0) / SPACING));
+      this.scroll = s;
+      const n = Math.round(s);
+      if (n !== this.sel) {
+        this.sel = n;
+        this.onSound("move");
+      }
+      this.moving = true;
+      return;
+    }
+    this.menuDrag = null; // let go: it eases onto the nearest icon and lands with the START frame
   }
 
   // physical keyboard typing goes to PictoChat while it's open
@@ -672,9 +702,9 @@ export class ScreenUI {
 
   update(dt: number) {
     this.t += dt;
-    this.scroll += (this.sel - this.scroll) * Math.min(1, dt * 14);
+    if (!this.menuDrag) this.scroll += (this.sel - this.scroll) * Math.min(1, dt * 14);
     this.landT += dt;
-    if (this.moving && Math.abs(this.scroll - this.sel) < 0.03) {
+    if (this.moving && !this.menuDrag && Math.abs(this.scroll - this.sel) < 0.03) {
       // landed: START frame pops back in with the frame sound (TWiLight: stop sound + zoom 0,1,2,1,0)
       this.moving = false;
       this.scroll = this.sel;

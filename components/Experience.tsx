@@ -5,6 +5,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
+import * as THREE from "three";
 import { Environment, Float, Lightformer, PresentationControls } from "@react-three/drei";
 import DSi, { type Director } from "./DSi";
 import type { ButtonName } from "./DSiBody";
@@ -55,12 +56,46 @@ function WheelZoom() {
   return null;
 }
 
+// while one of my pieces plays, the DS steps aside (left, a little smaller) so the piece isn't covered.
+// Phones and narrow windows keep it centred.
+function Stage({ featured, children }: { featured: boolean; children: React.ReactNode }) {
+  const g = useRef<THREE.Group>(null);
+  const { viewport, camera } = useThree();
+  useFrame((_, dt) => {
+    if (!g.current) return;
+    const vp = viewport.getCurrentViewport(camera, [0, 0, 0]);
+    const wide = vp.width / vp.height > 1.25;
+    const on = featured && wide;
+    const tx = on ? -vp.width * 0.27 : 0;
+    const ts = on ? 0.82 : 1;
+    const k = Math.min(1, dt * 3);
+    g.current.position.x += (tx - g.current.position.x) * k;
+    g.current.scale.setScalar(g.current.scale.x + (ts - g.current.scale.x) * k);
+  });
+  return <group ref={g}>{children}</group>;
+}
+
 export default function Experience() {
   const director = useRef<Director | null>(null);
   const [powered, setPowered] = useState(false);
   // while drawing on a photo, dragging draws instead of tilting the DS
   const [drawMode, setDrawMode] = useState(false);
+  // phones: a one-time card on how to use the touch screen
+  const [tips, setTips] = useState(() => {
+    try {
+      return window.matchMedia("(pointer: coarse)").matches && !localStorage.getItem("dsi-tips");
+    } catch {
+      return false;
+    }
+  });
+  const closeTips = () => {
+    setTips(false);
+    try {
+      localStorage.setItem("dsi-tips", "1");
+    } catch {}
+  };
   const [current, setCurrent] = useState<string | null>(null);
+  const [featured, setFeatured] = useState(false);
   useEffect(() => {
     const id = setInterval(() => {
       setDrawMode(!!director.current?.ui.wantsDrag);
@@ -79,6 +114,28 @@ export default function Experience() {
       const next = src ?? BACKDROP;
       // no video behind the DS for the plain backgrounds, until something plays
       v.classList.toggle("hidden", !next);
+      // a playing piece is shown whole and never enlarged past its real size (stretching it to fill
+      // the screen is what made it look crunchy), on black, exactly as framed
+      v.classList.toggle("feature", !!src);
+      setFeatured(!!src);
+      // the page around the piece takes the piece's own background colour, so its edges disappear
+      if (src && !v.src.endsWith(src))
+        v.addEventListener(
+          "loadeddata",
+          () => {
+            try {
+              const c = document.createElement("canvas");
+              c.width = c.height = 1;
+              const x = c.getContext("2d")!;
+              x.drawImage(v, 0, 0, 8, 8, 0, 0, 1, 1);
+              const [r, g, b] = x.getImageData(0, 0, 1, 1).data;
+              document.body.style.background = `rgb(${r},${g},${b})`;
+            } catch {}
+          },
+          { once: true },
+        );
+      else document.body.style.background = "";
+      document.documentElement.classList.toggle("playing", !!src);
       if (!next) {
         v.pause();
         return;
@@ -251,11 +308,13 @@ export default function Experience() {
             polar={[-0.5, 0.5]}
             azimuth={[-0.7, 0.7]}
           >
+            <Stage featured={featured}>
             <Float speed={1.4} rotationIntensity={0.35} floatIntensity={0.6} floatingRange={[-0.3, 0.3]}>
               <group position={[0, 2.2, 0]}>
                 <DSi onReady={onReady} onButton={onButton} />
               </group>
             </Float>
+            </Stage>
           </PresentationControls>
         </Canvas>
       </div>
@@ -270,7 +329,18 @@ export default function Experience() {
           </div>
         </div>
       )}
-      <div className="hint">tap the bottom screen to use it · drag to turn the DS · tap a cart to swap it in</div>
+      <div className="hint">tap the bottom screen · swipe it to scroll · swipe right to go back · tap a cart to swap it in</div>
+      {tips && powered && (
+        <div className="tips" onPointerDown={closeTips}>
+          <div className="tips-card">
+            <p><b>Tap</b> the bottom screen to use it</p>
+            <p><b>Swipe</b> it left or right to scroll</p>
+            <p><b>Swipe right</b> inside an app to go back</p>
+            <p>or use the tabs up top</p>
+            <span>tap to start</span>
+          </div>
+        </div>
+      )}
     </>
   );
 }
