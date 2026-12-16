@@ -3,7 +3,7 @@
 // visualiser that listens to the audio.
 import type Hls from "hls.js";
 
-import type { SoundName } from "./sound";
+import { MUTED, type SoundName } from "./sound";
 import { drawLiveViz } from "./liveViz";
 
 const W = 256;
@@ -138,7 +138,11 @@ export class SoundApp {
     an.fftSize = 1024;
     an.smoothingTimeConstant = 0.78;
     for (const el of [this.video, this.audio]) ctx.createMediaElementSource(el).connect(an);
-    an.connect(ctx.destination);
+    // ?mute=1 (testing): the analyser still hears it, the speakers don't
+    const out = ctx.createGain();
+    out.gain.value = MUTED ? 0 : 1;
+    an.connect(out);
+    out.connect(ctx.destination);
     this.audioCtx = ctx;
     this.analyser = an;
   }

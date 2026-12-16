@@ -38,6 +38,10 @@ const NAMES: SoundName[] = ["boot", "move", "select", "back", "cartOut", "cartIn
 
 // create the context and decode every sound up front (it starts suspended until the first click),
 // so the first sounds aren't the synth fallbacks
+// ?mute=1: everything still runs, nothing is heard (for testing without blasting whoever's at the computer)
+export const MUTED = typeof window !== "undefined" && new URLSearchParams(window.location.search).has("mute");
+const VOL = MUTED ? 0 : 0.45;
+
 export function preloadAudio() {
   if (ctx) return;
   ctx = new AudioContext({ latencyHint: "interactive" });
@@ -92,6 +96,7 @@ function thunk(start: number, gain = 0.25) {
 }
 
 export function play(name: SoundName) {
+  if (MUTED) return;
   if (!ctx) return;
   const file = files.get(name);
   if (file) {
@@ -191,13 +196,13 @@ export function playMusic(name: string | null) {
   const el = new Audio(`/music/${first}.mp3`);
   // jingles (*-intro, *-title) play once; app music loops
   el.loop = !then && !/-(intro|title|startup)$/.test(first);
-  el.volume = 0.45;
+  el.volume = VOL;
   if (then)
     el.onended = () => {
       if (musicName !== name) return;
       const loop = new Audio(`/music/${then}.mp3`);
       loop.loop = true;
-      loop.volume = 0.45;
+      loop.volume = VOL;
       void loop.play().catch(() => {});
       music = loop;
     };
