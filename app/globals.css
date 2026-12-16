@@ -207,9 +207,16 @@ html.light .power {
 
 /* a piece playing behind the DS: whole, fitted, on black */
 .backdrop.feature {
-  object-fit: contain;
-  /* the DS moves left on wide screens, so the piece sits right */
-  object-position: 82% 50%;
+  /* sized and placed by the draw loop to exactly the piece's box (whole, pushed right on wide screens) */
+  inset: auto;
+  object-fit: fill;
+  /* feathered edges, so the piece fades into the fill instead of stopping at a line */
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 7%, #000 93%, transparent),
+    linear-gradient(to bottom, transparent, #000 7%, #000 93%, transparent);
+  -webkit-mask-composite: source-in;
+  mask-image: linear-gradient(to right, transparent, #000 7%, #000 93%, transparent),
+    linear-gradient(to bottom, transparent, #000 7%, #000 93%, transparent);
+  mask-composite: intersect;
   filter: none;
   opacity: 1;
 }
@@ -257,20 +264,16 @@ html.playing .site-nav.on-light button {
   margin-top: 6px;
 }
 
-@media (max-aspect-ratio: 5/4) {
-  .backdrop.feature {
-    object-position: 50% 50%;
-  }
-}
 
 /* ambient fill around a playing piece */
 .ambient {
   position: fixed;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  filter: blur(40px) saturate(1.1);
-  transform: scale(1.08); /* hides the blur's soft border */
+  /* 80px margin each side (matches M in the draw loop) so the blur's soft border is off screen */
+  left: -80px;
+  top: -80px;
+  width: calc(100% + 160px);
+  height: calc(100% + 160px);
+  filter: blur(32px);
   opacity: 0;
   transition: opacity 0.6s;
   pointer-events: none;

@@ -148,7 +148,8 @@ export default function Experience() {
       const v = piece.current;
       const c = ambient.current;
       if (v && c && v.readyState >= 2 && v.videoWidth) {
-        // where the piece sits on screen (object-fit: contain, pushed right on wide screens)
+        // where the piece sits: fitted whole, pushed right on wide screens. The element is sized to exactly
+        // that box so its edges can be feathered (CSS mask) into the fill behind it.
         const W = window.innerWidth;
         const H = window.innerHeight;
         const a = v.videoWidth / v.videoHeight;
@@ -160,20 +161,33 @@ export default function Experience() {
           x = (W - w) * pos;
           y = 0;
         }
-        // the canvas is the whole screen, tiny; the piece's own edge pixels are stretched outwards
-        // so the surroundings continue its edges (no hard seam), then CSS blurs it
-        const ch = Math.max(8, Math.round((c.width * H) / W));
+        const st = v.style;
+        const want = [`${x}px`, `${y}px`, `${w}px`, `${h}px`];
+        if (st.left !== want[0] || st.top !== want[1] || st.width !== want[2] || st.height !== want[3]) {
+          [st.left, st.top, st.width, st.height] = want;
+        }
+        // the fill: made ONLY from the piece's edge pixels (never its bright middle, which the blur would
+        // smear outwards and cause a seam). The canvas spans the screen plus a margin hidden by the blur.
+        const M = 80;
+        const ch = Math.max(8, Math.round((c.width * (H + 2 * M)) / (W + 2 * M)));
         if (c.height !== ch) c.height = ch;
-        const k = c.width / W;
-        const [X, Y, Wd, Ht] = [x * k, y * k, w * k, h * k];
+        const k = c.width / (W + 2 * M);
+        const X = (x + M) * k, Y = (y + M) * k, Wd = w * k, Ht = h * k;
         const vw = v.videoWidth;
         const vh = v.videoHeight;
         const g = c.getContext("2d")!;
-        g.drawImage(v, X, Y, Wd, Ht);
-        if (X > 0) g.drawImage(v, 0, 0, 2, vh, 0, Y, X, Ht);
-        if (X + Wd < c.width) g.drawImage(v, vw - 2, 0, 2, vh, X + Wd, Y, c.width - X - Wd, Ht);
-        if (Y > 0) g.drawImage(v, 0, 0, vw, 2, 0, 0, c.width, Y);
-        if (Y + Ht < c.height) g.drawImage(v, 0, vh - 2, vw, 2, 0, Y + Ht, c.width, c.height - Y - Ht);
+        const e = 3; // edge strip, source px
+        // left and right halves of the piece's own box: its left / right edge colours stretched in
+        g.drawImage(v, 0, 0, e, vh, 0, Y, X + Wd / 2, Ht);
+        g.drawImage(v, vw - e, 0, e, vh, X + Wd / 2, Y, c.width - X - Wd / 2, Ht);
+        // above and below: its top / bottom edge rows
+        g.drawImage(v, 0, 0, vw, e, X, 0, Wd, Y);
+        g.drawImage(v, 0, vh - e, vw, e, X, Y + Ht, Wd, c.height - Y - Ht);
+        // corners from the corner pixels
+        g.drawImage(v, 0, 0, e, e, 0, 0, X, Y);
+        g.drawImage(v, vw - e, 0, e, e, X + Wd, 0, c.width - X - Wd, Y);
+        g.drawImage(v, 0, vh - e, e, e, 0, Y + Ht, X, c.height - Y - Ht);
+        g.drawImage(v, vw - e, vh - e, e, e, X + Wd, Y + Ht, c.width - X - Wd, c.height - Y - Ht);
       }
       raf = requestAnimationFrame(draw);
     };
