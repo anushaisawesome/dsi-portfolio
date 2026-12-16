@@ -33,19 +33,32 @@ const BG_NAME = (() => {
   return q && q in BG_OPTIONS ? q : "studio";
 })();
 const BACKDROP = BG_OPTIONS[BG_NAME];
+// phones and tablets: no drag-to-tilt (a swipe on a touch screen should only ever mean the DS's touch screen)
+const TOUCH = window.matchMedia("(pointer: coarse)").matches;
 if (BG_NAME === "studio") document.documentElement.classList.add("light");
 
 const KONAMI = ["ArrowUp", "ArrowUp", "ArrowDown", "ArrowDown", "ArrowLeft", "ArrowRight", "ArrowLeft", "ArrowRight", "b", "a"];
 
 // scroll / pinch to get close enough to see the subpixels and the rainbow
+// the starting distance that fits the whole DS (and its carts) on screen: on a tall phone that's further back
+function fitZ(aspect: number) {
+  return Math.max(58, 18.5 / (2 * Math.tan((16 * Math.PI) / 180) * aspect));
+}
+
 function WheelZoom() {
-  const { camera, gl } = useThree();
-  const target = useRef(camera.position.z);
+  const { camera, gl, size } = useThree();
+  const zoomed = useRef(false);
+  const target = useRef(fitZ(size.width / size.height));
+  // resizing / rotating the phone refits, unless someone has zoomed in themselves
+  useEffect(() => {
+    if (!zoomed.current) target.current = fitZ(size.width / size.height);
+  }, [size.width, size.height]);
   useEffect(() => {
     const el = gl.domElement;
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
-      target.current = Math.min(70, Math.max(14, target.current + e.deltaY * 0.03));
+      zoomed.current = true;
+      target.current = Math.min(110, Math.max(14, target.current + e.deltaY * 0.03));
     };
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
@@ -364,7 +377,7 @@ export default function Experience() {
             <Lightformer form="rect" intensity={0.6} position={[0, -12, 6]} rotation-x={Math.PI / 2} scale={[20, 6, 1]} />
           </Environment>
           <PresentationControls
-            enabled={!drawMode}
+            enabled={!drawMode && !TOUCH}
             global
             snap
             speed={1.4}
