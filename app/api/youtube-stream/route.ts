@@ -78,6 +78,63 @@ function sliceStream(
   });
 }
 
+// recently played songs, kept whole in memory: a repeat play (or another visitor, or a seek) is served
+// instantly instead of re-extracting from YouTube, which takes 5-10 s every time
+type Cached = { buf: Uint8Array<ArrayBuffer>; mime: string; at: number };
+const songs = new Map<string, Cached>();
+const MAX_SONGS = 24;
+function remember(id: string, c: Cached) {
+  songs.set(id, c);
+  if (songs.size > MAX_SONGS) songs.delete(songs.keys().next().value!);
+}
+function serveCached(c: Cached, rangeHeader: string | null) {
+  const total = c.buf.length;
+  const range = parseRange(rangeHeader, total);
+  const headers: Record<string, string> = { "Content-Type": c.mime, "Accept-Ranges": "bytes", "Cache-Control": "no-store" };
+  if (range) {
+    const body = c.buf.slice(range.start, range.end + 1);
+    return new Response(body, {
+      status: 206,
+      headers: { ...headers, "Content-Range": `bytes ${range.start}-${range.end}/${total}`, "Content-Length": String(body.length) },
+    });
+  }
+  return new Response(c.buf, { status: 200, headers: { ...headers, "Content-Length": String(total) } });
+}
+// pass the stream through to the browser while keeping a copy; store it once it's complete
+function tee(id: string, source: ReadableStream<Uint8Array>, mime: string, expected: number) {
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  const reader = source.getReader();
+  return new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      try {
+        const { done, value } = await reader.read();
+        if (done) {
+          if (!expected || size === expected) {
+            const buf = new Uint8Array(new ArrayBuffer(size));
+            let o = 0;
+            for (const p of parts) {
+              buf.set(p, o);
+              o += p.length;
+            }
+            remember(id, { buf, mime, at: Date.now() });
+          }
+          controller.close();
+          return;
+        }
+        parts.push(value);
+        size += value.length;
+        controller.enqueue(value);
+      } catch (err) {
+        controller.error(err);
+      }
+    },
+    cancel(reason) {
+      reader.cancel(reason).catch(() => {});
+    },
+  });
+}
+
 export async function GET(request: Request) {
   // Kill switch — mirrors /api/youtube-audio. YOUTUBE_FALLBACK=off disables the tier.
   if (/^(off|0|false|no)$/i.test(process.env.YOUTUBE_FALLBACK || "")) {
@@ -91,6 +148,8 @@ export async function GET(request: Request) {
   }
   const videoId = (searchParams.get("v") || "").trim();
   if (!videoId) return new Response("missing v", { status: 400 });
+  const hit = songs.get(videoId);
+  if (hit) return serveCached(hit, request.headers.get("range"));
 
   let audio;
   try {
@@ -122,7 +181,7 @@ export async function GET(request: Request) {
         },
       });
     }
-    return new Response(stream, {
+    return new Response(tee(videoId, stream, mime || "audio/mp4", contentLength), {
       status: 200,
       headers: contentLength
         ? { ...baseHeaders, "Content-Length": String(contentLength) }

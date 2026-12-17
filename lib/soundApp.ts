@@ -96,6 +96,9 @@ export class SoundApp {
   private audio = new Audio();
   private input: HTMLInputElement | null = null;
   private hls: Hls | null = null;
+  private download: AbortController | null = null;
+  private blobUrl: string | null = null;
+  private progress = 0; // full-song download, 0..1
 
   constructor(
     private sound: (s: SoundName) => void,
@@ -106,6 +109,8 @@ export class SoundApp {
     this.video.playsInline = true;
     this.video.preload = this.audio.preload = "auto";
     this.audio.onended = () => this.next(1);
+    // test mode (?mute=1): let automated tests read the player's state
+    if (MUTED) (window as unknown as { __sound: SoundApp }).__sound = this;
     this.video.onended = () => this.next(1);
   }
 
@@ -163,7 +168,7 @@ export class SoundApp {
   }
 
   // starts a source and waits until sound is actually coming out (or it fails / stalls)
-  private async tryStart(url: string, protocol: "hls" | "progressive", t: Track) {
+  private async tryStart(url: string, protocol: "hls" | "progressive", t: Track, wait = 15000) {
     this.hls?.destroy();
     this.hls = null;
     if (protocol === "hls" && !this.audio.canPlayType("application/vnd.apple.mpegurl")) {
@@ -182,12 +187,50 @@ export class SoundApp {
       };
       const yes = () => done(true);
       const no = () => done(false);
-      const timer = setTimeout(() => done(false), 15000);
+      const timer = setTimeout(() => done(false), wait);
       a.addEventListener("playing", yes);
       a.addEventListener("error", no);
       a.play().catch(no);
     });
     return ok && this.playing === t;
+  }
+
+  // YouTube audio: download the whole song in one request (with progress on screen), then play it
+  // from memory. Streaming it made the browser ask for other parts of the file, and every such
+  // request meant re-extracting from YouTube, which is what kept timing out into the preview.
+  private async downloadFull(url: string, t: Track): Promise<string | null> {
+    const ctrl = new AbortController();
+    this.download = ctrl;
+    let stall = setTimeout(() => ctrl.abort(), 25000); // nothing at all for 25 s: give up
+    try {
+      const r = await fetch(url, { signal: ctrl.signal });
+      if (!r.ok || !r.body) return null;
+      const total = Number(r.headers.get("content-length")) || 0;
+      const type = r.headers.get("content-type") || "audio/mp4";
+      const reader = r.body.getReader();
+      const parts: Uint8Array<ArrayBuffer>[] = [];
+      let got = 0;
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        clearTimeout(stall);
+        stall = setTimeout(() => ctrl.abort(), 12000); // stalled mid-song
+        parts.push(value as Uint8Array<ArrayBuffer>);
+        got += value.length;
+        if (this.playing !== t) {
+          ctrl.abort();
+          return null;
+        }
+        this.progress = total ? got / total : 0;
+      }
+      return URL.createObjectURL(new Blob(parts, { type }));
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(stall);
+      this.download = null;
+      this.progress = 0;
+    }
   }
 
   // full song if any tier has it, falling back to the preview if it won't start. Links expire, so this runs at play time.
@@ -198,7 +241,17 @@ export class SoundApp {
       .then((r) => r.json())
       .catch(() => ({ source: null }));
     if (this.playing !== t) return false;
-    if (full.source && (await this.tryStart(full.url, full.protocol, t))) {
+    if (full.source === "youtube") {
+      const blob = await this.downloadFull(full.url, t);
+      if (this.playing !== t) return false;
+      if (blob) {
+        this.blobUrl = blob;
+        if (await this.tryStart(blob, "progressive", t, 8000)) {
+          t.source = "youtube";
+          return true;
+        }
+      }
+    } else if (full.source && (await this.tryStart(full.url, full.protocol, t))) {
       t.source = full.source;
       return true;
     }
@@ -234,6 +287,10 @@ export class SoundApp {
   private stop(clearBackdrop = true) {
     this.hls?.destroy();
     this.hls = null;
+    this.download?.abort();
+    this.download = null;
+    if (this.blobUrl) URL.revokeObjectURL(this.blobUrl);
+    this.blobUrl = null;
     this.video.pause();
     this.audio.pause();
     this.video.removeAttribute("src");
@@ -480,7 +537,14 @@ export class SoundApp {
     ctx.fillRect(0, H - 34, W, 34);
     T.text(ctx, this.fit(p.title, 240), 8, H - 32, "#ffffff");
     const sub = p.source === "preview" ? `${p.artist} · 30 s preview` : p.artist;
-    T.text(ctx, this.fit(this.loading ? "loading..." : this.status || sub, 240, "small"), 8, H - 15, "#f7a8cb", "left", "small");
+    const loadingText = this.progress > 0 ? `loading the full song... ${Math.round(this.progress * 100)}%` : "loading...";
+    T.text(ctx, this.fit(this.loading ? loadingText : this.status || sub, 240, "small"), 8, H - 15, "#f7a8cb", "left", "small");
+    if (this.loading && this.progress > 0) {
+      ctx.fillStyle = "rgba(255,255,255,0.25)";
+      ctx.fillRect(0, H - 3, W, 3);
+      ctx.fillStyle = "#f0388c";
+      ctx.fillRect(0, H - 3, W * this.progress, 3);
+    }
   }
 
   drawBottom(ctx: CanvasRenderingContext2D) {
