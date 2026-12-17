@@ -177,12 +177,31 @@ function fadeOut(el: HTMLAudioElement) {
   const start = el.volume;
   const t0 = performance.now();
   const step = () => {
+    if (el === music) return; // it was started again (tracks are reused): stop fading it
     const k = Math.min(1, (performance.now() - t0) / 300);
     el.volume = start * (1 - k);
     if (k < 1) requestAnimationFrame(step);
     else el.pause();
   };
   step();
+}
+
+// one <audio> per track, kept and reused: opening an app again (or after preloading) starts instantly
+// instead of downloading the track fresh each time
+const tracks = new Map<string, HTMLAudioElement>();
+function track(name: string) {
+  let el = tracks.get(name);
+  if (!el) {
+    el = new Audio(`/music/${name}.mp3`);
+    el.preload = "auto";
+    tracks.set(name, el);
+  }
+  return el;
+}
+
+// load the app music in the background once the menu is up, so opening an app plays at once
+export function preloadMusic() {
+  for (const n of ["menu", "camera-take", "settings", "sound-startup", "flipnote-intro", "shop"]) track(n).load();
 }
 
 export function playMusic(name: string | null) {
@@ -193,19 +212,22 @@ export function playMusic(name: string | null) {
   if (!name) return;
   // "a>b" plays a once (a startup jingle), then loops b
   const [first, then] = name.split(">");
-  const el = new Audio(`/music/${first}.mp3`);
+  const el = track(first);
+  el.currentTime = 0;
   // jingles (*-intro, *-title) play once; app music loops
   el.loop = !then && !/-(intro|title|startup)$/.test(first);
   el.volume = VOL;
-  if (then)
-    el.onended = () => {
-      if (musicName !== name) return;
-      const loop = new Audio(`/music/${then}.mp3`);
-      loop.loop = true;
-      loop.volume = VOL;
-      void loop.play().catch(() => {});
-      music = loop;
-    };
+  el.onended = then
+    ? () => {
+        if (musicName !== name) return;
+        const loop = track(then);
+        loop.currentTime = 0;
+        loop.loop = true;
+        loop.volume = VOL;
+        void loop.play().catch(() => {});
+        music = loop;
+      }
+    : null;
   void el.play().catch(() => {});
   music = el;
 }

@@ -9,7 +9,7 @@ import * as THREE from "three";
 import { Environment, Float, Lightformer, PresentationControls } from "@react-three/drei";
 import DSi, { type Director } from "./DSi";
 import type { ButtonName } from "./DSiBody";
-import { preloadAudio, unlockAudio } from "@/lib/sound";
+import { preloadAudio, preloadMusic, unlockAudio } from "@/lib/sound";
 
 // the site's plain-words nav: each tab opens the DS app that holds it
 const NAV: { id: string; label: string }[] = [
@@ -126,6 +126,7 @@ export default function Experience() {
   const [inApp, setInApp] = useState(false);
   // the how-to card waits until the boot animation has finished (first time the menu or an app shows)
   const [booted, setBooted] = useState(false);
+  const bootedRef = useRef(false);
   const [featured, setFeatured] = useState(false);
   useEffect(() => {
     const id = setInterval(() => {
@@ -133,7 +134,11 @@ export default function Experience() {
       setCurrent(director.current?.ui.currentId ?? null);
       const m = director.current?.ui.mode;
       setInApp(m === "app");
-      if (m === "menu" || m === "app") setBooted(true);
+      if ((m === "menu" || m === "app") && !bootedRef.current) {
+        bootedRef.current = true;
+        setBooted(true);
+        preloadMusic();
+      }
     }, 200);
     return () => clearInterval(id);
   }, []);
