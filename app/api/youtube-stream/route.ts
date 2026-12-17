@@ -150,6 +150,8 @@ export async function GET(request: Request) {
   if (!videoId) return new Response("missing v", { status: 400 });
   const hit = songs.get(videoId);
   if (hit) return serveCached(hit, request.headers.get("range"));
+  // ?prime=1: extract the song into memory now (my picks, when Sound opens), send nothing back
+  const prime = !!searchParams.get("prime");
 
   let audio;
   try {
@@ -161,6 +163,11 @@ export async function GET(request: Request) {
   if (!audio) return new Response("stream unavailable", { status: 502 });
 
   const { stream, mime, contentLength } = audio;
+  if (prime) {
+    const r = tee(videoId, stream, mime || "audio/mp4", contentLength).getReader();
+    while (!(await r.read()).done);
+    return new Response(null, { status: 204 });
+  }
   const range = parseRange(request.headers.get("range"), contentLength);
 
   const baseHeaders: Record<string, string> = {

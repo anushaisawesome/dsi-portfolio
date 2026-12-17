@@ -109,6 +109,7 @@ export class SoundApp {
     this.video.playsInline = true;
     this.video.preload = this.audio.preload = "auto";
     this.audio.onended = () => this.next(1);
+    this.audio.addEventListener("playing", () => this.onPlaying());
     // test mode (?mute=1): let automated tests read the player's state
     if (MUTED) (window as unknown as { __sound: SoundApp }).__sound = this;
     this.video.onended = () => this.next(1);
@@ -125,7 +126,12 @@ export class SoundApp {
     // and look up my picks in the background, so tapping one starts straight away
     void (async () => {
       for (const t of [...VISUALS, ...ON_REPEAT]) if (!t.clipHasAudio) await this.details(t).catch(() => {});
-      for (const t of ON_REPEAT) void fetch(`/api/music/full?${fullQuery(t)}`).catch(() => {});
+      // and have the server extract them into memory, so tapping one starts almost at once
+      for (const t of ON_REPEAT)
+        void fetch(`/api/music/full?${fullQuery(t)}`)
+          .then((r) => r.json())
+          .then((f) => (f.source === "youtube" ? fetch(`${f.url}&prime=1`) : null))
+          .catch(() => {});
     })();
   }
 
@@ -195,9 +201,9 @@ export class SoundApp {
     return ok && this.playing === t;
   }
 
-  // YouTube audio: download the whole song in one request (with progress on screen), then play it
-  // from memory. Streaming it made the browser ask for other parts of the file, and every such
-  // request meant re-extracting from YouTube, which is what kept timing out into the preview.
+  // YouTube audio: one request for the whole song (streaming it in pieces made the browser ask for other
+  // parts of the file, and each of those meant re-extracting from YouTube). Where the browser supports it
+  // (MediaSource), playback starts as soon as the first chunk is in; otherwise it plays once downloaded.
   private async downloadFull(url: string, t: Track): Promise<string | null> {
     const ctrl = new AbortController();
     this.download = ctrl;
@@ -206,15 +212,57 @@ export class SoundApp {
       const r = await fetch(url, { signal: ctrl.signal });
       if (!r.ok || !r.body) return null;
       const total = Number(r.headers.get("content-length")) || 0;
-      const type = r.headers.get("content-type") || "audio/mp4";
+      const type = (r.headers.get("content-type") || "audio/mp4").split(";")[0];
+      const mse = `${type}; codecs="${type === "audio/webm" ? "opus" : "mp4a.40.2"}"`;
       const reader = r.body.getReader();
+      const next = async () => {
+        const res = await reader.read();
+        if (!res.done) {
+          clearTimeout(stall);
+          stall = setTimeout(() => ctrl.abort(), 12000); // stalled mid-song
+        }
+        return res;
+      };
+
+      if (typeof MediaSource !== "undefined" && MediaSource.isTypeSupported(mse)) {
+        const ms = new MediaSource();
+        const src = URL.createObjectURL(ms);
+        this.audio.src = src;
+        await new Promise((res) => ms.addEventListener("sourceopen", res, { once: true }));
+        const sb = ms.addSourceBuffer(mse);
+        const append = (b: Uint8Array<ArrayBuffer>) =>
+          new Promise<void>((res, rej) => {
+            sb.addEventListener("updateend", () => res(), { once: true });
+            sb.addEventListener("error", () => rej(new Error("append")), { once: true });
+            sb.appendBuffer(b);
+          });
+        let got = 0;
+        let started = false;
+        for (;;) {
+          const { done, value } = await next();
+          if (done) break;
+          if (this.playing !== t) {
+            ctrl.abort();
+            return null;
+          }
+          await append(value as Uint8Array<ArrayBuffer>);
+          got += value.length;
+          this.progress = total ? got / total : 0;
+          // start once a little is buffered; the rest keeps arriving while it plays
+          if (!started && got > 160_000) {
+            started = true;
+            void this.audio.play().catch(() => {});
+          }
+        }
+        if (ms.readyState === "open") ms.endOfStream();
+        return src;
+      }
+
       const parts: Uint8Array<ArrayBuffer>[] = [];
       let got = 0;
       for (;;) {
-        const { done, value } = await reader.read();
+        const { done, value } = await next();
         if (done) break;
-        clearTimeout(stall);
-        stall = setTimeout(() => ctrl.abort(), 12000); // stalled mid-song
         parts.push(value as Uint8Array<ArrayBuffer>);
         got += value.length;
         if (this.playing !== t) {
@@ -246,7 +294,14 @@ export class SoundApp {
       if (this.playing !== t) return false;
       if (blob) {
         this.blobUrl = blob;
-        if (await this.tryStart(blob, "progressive", t, 8000)) {
+        if (this.audio.src === blob) {
+          // MediaSource: already set up and (usually) already playing
+          if (this.audio.paused) await this.audio.play().catch(() => {});
+          if (!this.audio.paused) {
+            t.source = "youtube";
+            return true;
+          }
+        } else if (await this.tryStart(blob, "progressive", t, 8000)) {
           t.source = "youtube";
           return true;
         }
@@ -283,6 +338,11 @@ export class SoundApp {
     }
     if (this.playing === t) this.loading = false;
   }
+
+  // the moment sound starts, it's no longer "loading" (the download may still be finishing)
+  private onPlaying = () => {
+    if (this.playing && !this.audio.paused) this.loading = false;
+  };
 
   private stop(clearBackdrop = true) {
     this.hls?.destroy();
