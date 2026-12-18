@@ -199,6 +199,11 @@ function track(name: string) {
   return el;
 }
 
+// test mode (?mute=1): let tests see which tracks are playing
+if (MUTED && typeof window !== "undefined")
+  (window as unknown as { __music: () => string[] }).__music = () =>
+    [...tracks].filter(([, el]) => !el.paused).map(([n]) => n);
+
 // load the app music in the background once the menu is up, so opening an app plays at once
 export function preloadMusic() {
   for (const n of ["menu", "camera-take", "settings", "sound-startup", "flipnote-intro", "shop"]) track(n).load();
@@ -207,8 +212,10 @@ export function preloadMusic() {
 export function playMusic(name: string | null) {
   if (name === musicName) return;
   musicName = name;
-  if (music) fadeOut(music);
+  // clear "current" before fading: the fade stops itself if its track becomes current again
+  const old = music;
   music = null;
+  if (old) fadeOut(old);
   if (!name) return;
   // "a>b" plays a once (a startup jingle), then loops b
   const [first, then] = name.split(">");
